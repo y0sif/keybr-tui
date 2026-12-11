@@ -352,19 +352,29 @@ mod tests {
 
         // History from before lesson types reads as Guided, and so does a
         // text type this build does not know, rather than failing the file.
+        // keybr.com's other ids keep their type.
         let json = r#"{
             "keys": {},
             "unlocked_letters": [],
-            "total_lessons": 2,
+            "total_lessons": 4,
             "last_session": "",
             "lesson_history": [
                 {"wpm": 30.0, "accuracy": 90.0},
-                {"wpm": 31.0, "accuracy": 91.0, "text_type": "books"}
+                {"wpm": 31.0, "accuracy": 91.0, "text_type": "books"},
+                {"wpm": 32.0, "accuracy": 92.0, "text_type": "natural"},
+                {"wpm": 33.0, "accuracy": 93.0, "text_type": "code"}
             ]
         }"#;
         let stats: SavedStats = serde_json::from_str(json).unwrap();
-        for entry in &stats.lesson_history {
-            assert_eq!(entry.text_type, TextType::Generated, "{entry:?}");
+        let expected = [
+            TextType::Generated,
+            TextType::Generated,
+            TextType::Natural,
+            TextType::Code,
+        ];
+        assert_eq!(stats.lesson_history.len(), expected.len());
+        for (entry, want) in stats.lesson_history.iter().zip(expected) {
+            assert_eq!(entry.text_type, want, "{entry:?}");
         }
     }
 
