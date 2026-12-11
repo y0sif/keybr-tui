@@ -46,16 +46,22 @@ pub(crate) fn focus_pattern_value(app: &App) -> String {
     }
 }
 
+/// Value shown by the "Capitals" and "Punctuation" rows: the chance as a
+/// whole percent, `25%`. `pub(crate)` for the taria tree, as above.
+pub(crate) fn chance_value(chance: f64) -> String {
+    format!("{:.0}%", chance * 100.0)
+}
+
 pub fn render(app: &App, frame: &mut Frame, area: Rect) {
     let v_chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
             Constraint::Percentage(30),
-            // Title + blank + 7 rows + blank + hint = 11 lines, plus a
+            // Title + blank + 9 rows + blank + hint = 13 lines, plus a
             // row of slack. Each new row takes a line from that slack, so
             // grow this with it: a settings screen that silently clips its
             // "[Esc] Back to menu" hint is worse than a taller box.
-            Constraint::Min(12),
+            Constraint::Min(14),
             Constraint::Percentage(30),
         ])
         .split(area);
@@ -212,6 +218,33 @@ pub fn render(app: &App, frame: &mut Frame, area: Rect) {
             Style::default().fg(Color::DarkGray),
         ),
     ]));
+
+    // Capitals and punctuation (the chance a lesson word gets either)
+    for (row, label, chance) in [
+        (6, "Capitals            ", app.capitals),
+        (7, "Punctuation         ", app.punctuation),
+    ] {
+        let style = if app.settings_selection == row {
+            Style::default()
+                .fg(Color::White)
+                .add_modifier(Modifier::BOLD)
+        } else {
+            Style::default().fg(Color::DarkGray)
+        };
+        let marker = if app.settings_selection == row {
+            "> "
+        } else {
+            "  "
+        };
+        lines.push(Line::from(vec![
+            Span::styled(format!("{marker}{label}"), style),
+            Span::styled(format!("[  {}  ]", chance_value(chance)), style),
+            Span::styled(
+                "     Left/Right to adjust",
+                Style::default().fg(Color::DarkGray),
+            ),
+        ]));
+    }
 
     // Language (each one has its own stats, loaded when switched to)
     let language_style = if app.settings_selection == LANGUAGE_ROW {

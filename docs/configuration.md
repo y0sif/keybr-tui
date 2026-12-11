@@ -14,6 +14,8 @@ Open Settings from the main menu. Every change is saved to `config.toml` at once
 | Alphabet size | `+0 letters` up to the whole alphabet | `+0 letters` |
 | Focus letter | Auto, or one of your unlocked letters | Auto |
 | Focus pattern | Off, or a combination drill on offer | Off |
+| Capitals | 0% to 100%, in steps of 5% | 0% |
+| Punctuation | 0% to 100%, in steps of 5% | 0% |
 | Language | The [languages](../README.md#languages), each by its own name | English |
 
 - **Target WPM** is the speed a letter must reach to count as learned, so a higher target unlocks new letters later.
@@ -22,6 +24,8 @@ Open Settings from the main menu. Every change is saved to `config.toml` at once
 - **Alphabet size** unlocks letters ahead of time, in unlock order, without earning them. Lowering it never locks a letter again.
 - **Focus letter** pins the focus on one unlocked letter, so every word contains it. Auto lets keybr-tui pick your weakest letter.
 - **Focus pattern** pins a combination drill: every word contains the bigram or ends with the ending. It reads `None yet` until a drill is on offer (see `focus_pattern` below).
+- **Capitals** is the chance that a lesson word starts with a capital letter. Case must match.
+- **Punctuation** is the chance that a lesson word gets one mark: `, . ! ? ; : ' " -`, with `,` and `.` most often. Quotes wrap the word, `-` joins it to the next word, and the other marks follow it. Russian, Ukrainian and Latvian lessons never use `'`. Capitals and marks count toward a lesson's speed and accuracy, but they never change which letters unlock or get the focus.
 - **Language** switches at once and loads that language's own stats.
 
 The focus letter and the focus pattern share one pin: setting one clears the other.
@@ -54,6 +58,8 @@ daily_goal_minutes = 15
 | `alphabet_size` | float | `0.0` | `0.0` to `1.0`: the share of the letters past the six starters to unlock ahead of time. Values outside the range are clamped |
 | `focus_letter` | string | unset | One letter of the practice alphabet, in either case. A locked letter is ignored |
 | `focus_pattern` | string | unset | One of the drills below. It wins over `focus_letter` |
+| `capitals` | float | `0.0` | `0.0` to `1.0`: the chance that a lesson word starts with a capital letter. Values outside the range are clamped |
+| `punctuation` | float | `0.0` | `0.0` to `1.0`: the chance that a lesson word gets a punctuation mark. Values outside the range are clamped |
 | `language` | string | `"en"` | A code from [Languages](../README.md#languages), or a language name. An unknown one falls back to English with a warning |
 
 Unknown keys are ignored. A value of the wrong type, or an `error_mode` other than the two above, makes the whole file unreadable: keybr-tui moves it aside and starts with defaults (see [Troubleshooting](troubleshooting.md#moved-it-to--corrupt--warning)).

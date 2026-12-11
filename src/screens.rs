@@ -11,12 +11,12 @@ pub mod menu {
 /// The settings screen.
 pub mod settings {
     /// Settings items the user can navigate between.
-    pub const SETTINGS_COUNT: usize = 7;
+    pub const SETTINGS_COUNT: usize = 9;
 
     /// Index of the Language row. Last on purpose: `settings_selection`
     /// starts at 0 at launch, so the first visit to Settings never opens on
     /// the Language row. Later visits return to the row last selected.
-    pub const LANGUAGE_ROW: usize = 6;
+    pub const LANGUAGE_ROW: usize = 8;
 }
 
 /// The progress screen's letter table.

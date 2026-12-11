@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Capitals and punctuation ([#26](https://github.com/y0sif/keybr-tui/issues/26)),
+  as on keybr.com: the "Capitals" and "Punctuation" rows in Settings set the
+  chance, from 0% to 100%, that a lesson word starts with a capital letter or
+  gets a punctuation mark (`, . ! ? ; : ' " -`). They are saved as `capitals`
+  and `punctuation` in `config.toml`. Capitals and marks count toward a
+  lesson's speed and accuracy but never change which letters unlock or get the
+  focus. Both default to 0%, which leaves lessons as they were.
+
 ## [0.3.2] - 2026-11-17
 
 ### Changed

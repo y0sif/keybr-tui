@@ -27,10 +27,6 @@ fn default_daily_goal_minutes() -> u32 {
     30
 }
 
-fn default_alphabet_size() -> f64 {
-    0.0
-}
-
 fn default_language() -> String {
     "en".to_string()
 }
@@ -39,9 +35,10 @@ fn is_default_language(code: &String) -> bool {
     code == "en"
 }
 
-/// Deserialize `alphabet_size`, clamping out-of-range values to [0.0, 1.0]
-/// (non-finite values fall back to the default of 0.0).
-fn de_alphabet_size<'de, D>(deserializer: D) -> Result<f64, D::Error>
+/// Deserialize a fraction key (`alphabet_size`, `capitals`,
+/// `punctuation`), clamping out-of-range values to [0.0, 1.0]. A
+/// non-finite value falls back to 0.0, the default of all three.
+fn de_fraction<'de, D>(deserializer: D) -> Result<f64, D::Error>
 where
     D: serde::Deserializer<'de>,
 {
@@ -49,8 +46,12 @@ where
     if value.is_finite() {
         Ok(value.clamp(0.0, 1.0))
     } else {
-        Ok(default_alphabet_size())
+        Ok(0.0)
     }
+}
+
+fn is_zero(value: &f64) -> bool {
+    *value == 0.0
 }
 
 /// Serializable error mode for config file.
@@ -88,10 +89,7 @@ pub struct Config {
     /// Fraction of the non-starter alphabet to force-include regardless of
     /// confidence (keybr's `alphabetSize`). Clamped to [0.0, 1.0] on load;
     /// 0.0 (default) keeps the pure earn-by-confidence progression.
-    #[serde(
-        default = "default_alphabet_size",
-        deserialize_with = "de_alphabet_size"
-    )]
+    #[serde(default, deserialize_with = "de_fraction")]
     pub alphabet_size: f64,
 
     /// User-pinned focus letter (keybr's manual lesson focus); `None`
@@ -117,6 +115,28 @@ pub struct Config {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub focus_pattern: Option<String>,
 
+    /// Chance, 0.0 to 1.0, that a lesson word starts with a capital
+    /// letter: keybr.com's `lesson.capitals`
+    /// (packages/keybr-lesson/lib/settings.ts). Clamped on load like
+    /// `alphabet_size`. Omitted at 0.0, the default, so a file that never
+    /// set it saves back byte-identical.
+    #[serde(
+        default,
+        deserialize_with = "de_fraction",
+        skip_serializing_if = "is_zero"
+    )]
+    pub capitals: f64,
+
+    /// Chance, 0.0 to 1.0, that a lesson word gets one punctuation mark:
+    /// keybr.com's `lesson.punctuators` (same file). Clamped and omitted
+    /// like `capitals`.
+    #[serde(
+        default,
+        deserialize_with = "de_fraction",
+        skip_serializing_if = "is_zero"
+    )]
+    pub punctuation: f64,
+
     /// Practice language code, one of
     /// [`Language::supported_codes`](crate::engine::Language::supported_codes).
     /// Kept as the raw string so a typo or a language this build does not
@@ -138,9 +158,11 @@ impl Default for Config {
             fragment_length: default_fragment_length(),
             natural_words: default_natural_words(),
             daily_goal_minutes: default_daily_goal_minutes(),
-            alphabet_size: default_alphabet_size(),
+            alphabet_size: 0.0,
             focus_letter: None,
             focus_pattern: None,
+            capitals: 0.0,
+            punctuation: 0.0,
             language: default_language(),
         }
     }
@@ -210,6 +232,8 @@ mod tests {
             alphabet_size: 0.35,
             focus_letter: Some('c'),
             focus_pattern: None,
+            capitals: 0.0,
+            punctuation: 0.0,
             language: "en".to_string(),
         };
         let serialized = toml::to_string_pretty(&cfg).unwrap();
@@ -369,13 +393,28 @@ mod tests {
     }
 
     #[test]
-    fn config_clamps_alphabet_size() {
-        let cfg: Config = toml::from_str("alphabet_size = 1.5").unwrap();
-        assert_eq!(cfg.alphabet_size, 1.0);
-        let cfg: Config = toml::from_str("alphabet_size = -0.2").unwrap();
-        assert_eq!(cfg.alphabet_size, 0.0);
-        let cfg: Config = toml::from_str("alphabet_size = 0.5").unwrap();
-        assert_eq!(cfg.alphabet_size, 0.5);
+    fn config_clamps_fraction_keys() {
+        // Out of range clamps to [0.0, 1.0]; a non-finite value falls back
+        // to the default, 0.0.
+        type Field = fn(&Config) -> f64;
+        let keys: [(&str, Field); 3] = [
+            ("alphabet_size", |cfg| cfg.alphabet_size),
+            ("capitals", |cfg| cfg.capitals),
+            ("punctuation", |cfg| cfg.punctuation),
+        ];
+        for (key, value) in keys {
+            for (written, loaded) in [
+                ("1.5", 1.0),
+                ("-0.2", 0.0),
+                ("0.5", 0.5),
+                ("nan", 0.0),
+                ("inf", 0.0),
+            ] {
+                let row = format!("{key} = {written}");
+                let cfg: Config = toml::from_str(&row).unwrap_or_else(|e| panic!("{row}: {e}"));
+                assert_eq!(value(&cfg), loaded, "{row}");
+            }
+        }
     }
 
     #[test]

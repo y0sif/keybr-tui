@@ -163,7 +163,7 @@ mod tests {
                 "{language:?}"
             );
             assert!(
-                rows[language_row - 1].contains("Focus pattern"),
+                rows[language_row - 1].contains("Punctuation"),
                 "{language:?}"
             );
             assert!(

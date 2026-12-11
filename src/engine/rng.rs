@@ -34,6 +34,12 @@ impl SimpleRng {
     pub fn next_bounded(&mut self, bound: u32) -> u32 {
         self.next_u32() % bound
     }
+
+    /// Return a random f64 in [0, 1): keybr.com's `random()`, which its
+    /// lessons compare chances against and scale weighted samples by.
+    pub fn next_f64(&mut self) -> f64 {
+        f64::from(self.next_u32()) / 4_294_967_296.0
+    }
 }
 
 #[cfg(test)]
