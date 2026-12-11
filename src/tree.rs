@@ -46,6 +46,7 @@ pub const SETTING_SLUGS: [&str; SETTINGS_COUNT] = [
     "focus-pattern",
     "capitals",
     "punctuation",
+    "lesson",
     "language",
 ];
 
@@ -258,6 +259,7 @@ fn settings_nodes(app: &App) -> Vec<Node> {
         ("Focus pattern", focus_pattern_value(app)),
         ("Capitals", chance_value(app.capitals)),
         ("Punctuation", chance_value(app.punctuation)),
+        ("Lesson", app.lesson_type.label().to_string()),
         ("Language", app.language.display_name().to_string()),
     ];
     let children = rows.into_iter().enumerate().map(|(i, (label, value))| {
@@ -426,6 +428,7 @@ mod tests {
         app.last_lesson = Some(crate::app::LessonResult {
             wpm: 40.0,
             accuracy: 95.0,
+            text_type: crate::engine::TextType::Generated,
             newly_unlocked: Some('b'),
         });
         let with_notice = build_nodes(&app);

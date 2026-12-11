@@ -27,7 +27,7 @@ use crate::app::{App, ErrorMode};
 use crate::config::{Config, ErrorModeSerde};
 use crate::engine::filter::FocusRule;
 use crate::engine::scheduler::forced_extra_letters;
-use crate::engine::{Language, LetterFilter, LetterScheduler, WordGenerator};
+use crate::engine::{Language, LetterFilter, LetterScheduler, TextType, WordGenerator};
 use crate::events::AppEvent;
 use crate::import::{replay, ExportRecord, ImportSummary, LayoutChoice};
 use crate::metrics::KeyStats;
@@ -564,6 +564,36 @@ fn golden_lesson_ru_early_natural() {
     );
 }
 
+#[test]
+fn golden_lesson_en_numbers() {
+    // A Numbers lesson through the launch path: the profile's letters,
+    // its pin, the fragment length, capitals and punctuation all leave
+    // the digits alone.
+    let config = Config {
+        lesson_type: "numbers".to_string(),
+        focus_letter: Some('r'),
+        fragment_length: 20,
+        capitals: 1.0,
+        punctuation: 1.0,
+        ..Config::default()
+    };
+    let mut app = launch(&EN_EARLY, &config);
+    app.generator = WordGenerator::with_seed_for(13, Language::English);
+    app.start_next_lesson();
+    let engine_text = WordGenerator::with_seed_for(13, Language::English).generate_numbers();
+    assert_eq!(app.generated_text, engine_text, "app and engine lessons");
+    let report = format!(
+        "lesson: {}\nkeys: {}\nfocus: {} pinned={}\nchars: {}\ntext: {}",
+        app.lesson_type.label(),
+        app.practice_keys().iter().collect::<String>(),
+        rule_str(app.effective_focus()),
+        app.focus_is_pinned(),
+        app.generated_text.chars().count(),
+        app.generated_text,
+    );
+    check("LESSON_EN_NUMBERS", &report, LESSON_EN_NUMBERS);
+}
+
 // ---------------------------------------------------------------------------
 // 2. Scheduler and per-key confidence
 // ---------------------------------------------------------------------------
@@ -861,15 +891,18 @@ fn golden_stats_json_format() {
         last_lesson: Some(SavedLessonResult {
             wpm: 41.5,
             accuracy: 97.25,
+            text_type: TextType::Generated,
         }),
         lesson_history: vec![
             SavedLessonResult {
                 wpm: 38.0,
                 accuracy: 94.0,
+                text_type: TextType::Generated,
             },
             SavedLessonResult {
                 wpm: 41.5,
                 accuracy: 97.25,
+                text_type: TextType::Generated,
             },
         ],
     };
@@ -956,15 +989,18 @@ fn golden_app_to_saved_stats() {
         last_lesson: Some(SavedLessonResult {
             wpm: 44.0,
             accuracy: 98.5,
+            text_type: TextType::Generated,
         }),
         lesson_history: vec![
             SavedLessonResult {
                 wpm: 40.0,
                 accuracy: 95.0,
+                text_type: TextType::Generated,
             },
             SavedLessonResult {
                 wpm: 44.0,
                 accuracy: 98.5,
+                text_type: TextType::Generated,
             },
         ],
     };
@@ -1007,6 +1043,7 @@ fn golden_config_toml_full() {
         capitals: 0.3,
         punctuation: 0.15,
         language: "tr".to_string(),
+        lesson_type: "guided".to_string(),
     };
     check("CONFIG_TOML_FULL", &config_toml(&config), CONFIG_TOML_FULL);
 }
@@ -1395,6 +1432,13 @@ const LESSON_RU_EARLY_NATURAL: &[&str] = &[
     "drills: []",
     "chars: 101",
     "text: теат отена атент антенна нет атено нее нее нет инение тет тет атент нет нет антенна нее нет атент нее",
+];
+const LESSON_EN_NUMBERS: &[&str] = &[
+    "lesson: Numbers",
+    "keys: 0123456789",
+    "focus: - pinned=false",
+    "chars: 64",
+    "text: 143 1682 69672 870 894561 71651 8453 20409 635 35765 18795 23783",
 ];
 const SCHEDULER_EN_EARLY: &[&str] = &[
     "language: en restored=true alphabet_size=0.00 forced_extra=0",

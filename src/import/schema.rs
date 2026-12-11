@@ -3,7 +3,7 @@
 
 use serde::Deserialize;
 
-use crate::engine::layout;
+use crate::engine::{layout, TextType};
 
 /// One practice session as serialized by keybr.com's "Download data" button
 /// (`Result.toJSON()` in packages/keybr-result).
@@ -12,10 +12,10 @@ use crate::engine::layout;
 pub struct ExportRecord {
     /// Keyboard layout id, e.g. "en-us" or "tr-tr-q".
     pub layout: String,
-    /// "generated" | "natural" | "numbers" | "code". keybr feeds every
-    /// text type into key stats, so we don't filter on it either.
-    #[allow(dead_code)]
-    pub text_type: String,
+    /// "generated" | "natural" | "numbers" | "code" (an unknown id reads
+    /// as generated). keybr feeds every text type into key stats, so we
+    /// don't filter on it either; it tags the session's history entry.
+    pub text_type: TextType,
     /// ISO 8601, e.g. "2021-09-22T15:39:08.000Z".
     pub time_stamp: String,
     /// Characters typed.

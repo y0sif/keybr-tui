@@ -48,7 +48,7 @@ curl -sSf https://y0sif.github.io/keybr-tui/install.sh | KEYBR_TUI_VERSION=vX.Y.
 
 ## How it adapts
 
-keybr-tui keeps a per-key model of your speed and accuracy and uses it to decide what you practice next.
+keybr-tui keeps a per-key model of your speed and accuracy, and its Guided lessons, the default, use it to decide what you practice next.
 
 1. **Start small.** You begin with six letters, not the whole keyboard.
 2. **Earn the rest.** A new letter unlocks once every letter you have reaches your target speed.
@@ -64,8 +64,9 @@ keybr-tui runs keybr.com's adaptive lessons and progress tracking in your termin
 |---|---|
 | **keybr.com import** | Your unlocked letters and key speeds from a keybr.com data export |
 | **27 languages** | keybr.com's word list, phonetic model and letter order for each |
+| **Two lesson types** | Guided lessons that adapt to you, or keybr.com's [Numbers lesson](docs/configuration.md#settings-screen) for digits |
 | **Live dashboard** | Last lesson's speed and accuracy, a per-key heatmap and a daily goal above the text |
-| **Progress screen** | Speed, best, attempts, errors and status for every letter |
+| **Progress screen** | Speed, best, attempts, errors and status for every letter or digit |
 | **Two error modes** | Forgive mistakes and keep moving, or stop until you correct them |
 | **Local and offline** | No account, no network, stats saved as plain local files |
 
@@ -107,7 +108,7 @@ keybr-tui imports a keybr.com data export and continues from the same learning s
 keybr-tui --import typing-data.json
 ```
 
-The import replays your sessions the way keybr.com does, so your unlocked letters, key speeds and focus letter match the website. It takes the sessions of your practice language (`--language` picks another) in one layout family, by default the family of your latest session.
+The import replays your sessions the way keybr.com does, so your unlocked letters, key speeds and focus letter match the website, and the digits you typed in any keybr.com lesson carry over to Numbers. It takes the sessions of your practice language (`--language` picks another) in one layout family, by default the family of your latest session.
 
 - `--layout colemak` imports another family, and `--layout all` merges every family into one set of key stats.
 - The export does not record your target speed. If yours on keybr.com differs from the one in your config, pass it with `--target-wpm <N>`, since unlocks depend on it.

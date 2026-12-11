@@ -1,6 +1,6 @@
 //! Fixtures shared by the import tests.
 
-use crate::engine::Language;
+use crate::engine::{Language, TextType};
 use crate::persistence::SavedStats;
 
 use super::schema::{ExportRecord, HistogramEntry};
@@ -29,7 +29,7 @@ pub(super) fn record(samples: Vec<HistogramEntry>) -> ExportRecord {
     let length: u32 = 100;
     ExportRecord {
         layout: "en-us".to_string(),
-        text_type: "generated".to_string(),
+        text_type: TextType::Generated,
         time_stamp: "2024-05-01T12:00:00.000Z".to_string(),
         length,
         time: 30_000, // 100 chars / 30s = 200 cpm = 40 wpm

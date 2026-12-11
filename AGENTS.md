@@ -32,7 +32,7 @@ macOS and Windows. Rules:
 | `src/ui.rs`, `src/components/` | the View: `view()` and the widgets it draws, one file per screen or strip |
 | `src/screens.rs` | screen structure both sides use: menu items, settings rows, progress table geometry |
 | `src/tree.rs` | the taria accessibility tree, a second read-only view for agents |
-| `src/engine/` | lesson text: scheduler, filter, generator, dictionary, phonetic model, languages, layouts, PRNG |
+| `src/engine/` | lesson text: scheduler, filter, generator, numbers lesson, dictionary, phonetic model, languages, layouts, PRNG |
 | `src/metrics/` | per-key stats (`KeyStats`) and key confidence from typing speed |
 | `src/import/` | `--import` of a keybr.com data export: schema, replay, report |
 | `src/persistence/` | stats files, local-day helpers, atomic writes (`files.rs`), the background writer (`saver.rs`) |
@@ -59,7 +59,8 @@ macOS and Windows. Rules:
   `MODEL_LETTERS`, and test-only items. Add no other global.
 - Algorithm: the engine mirrors keybr.com, and its doc comments name the upstream files. Lesson
   text comes only from keybr.com's phonetic models and word lists in `data/`, capitalised and
-  punctuated as keybr.com does: no other word source, no random characters.
+  punctuated as keybr.com does: no other word source, no random characters. The one exception is
+  the Numbers lesson, ported from keybr.com: the only place random characters (digits) are allowed.
 - Colors: only ratatui's named ANSI colors (`Color::Red`, `Color::DarkGray`, `Color::Reset`),
   never `Color::Rgb` or `Color::Indexed`. They are set only in `components/` and `ui.rs`.
 - Unix only: taria (`tree.rs`, `update/agent.rs`, the `taria-ratatui` dependency) and `libc`

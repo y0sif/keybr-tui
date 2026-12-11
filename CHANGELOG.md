@@ -16,6 +16,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and `punctuation` in `config.toml`. Capitals and marks count toward a
   lesson's speed and accuracy but never change which letters unlock or get the
   focus. Both default to 0%, which leaves lessons as they were.
+- A Numbers lesson ([#26](https://github.com/y0sif/keybr-tui/issues/26)), as on
+  keybr.com: the "Lesson" row in Settings switches from the adaptive Guided
+  lessons, still the default, to groups of 3 to 6 digits that teach all ten
+  digits from the start. It is saved as `lesson_type` in `config.toml`. In
+  Numbers the dashboard shows the digits and compares speed and accuracy with
+  Numbers lessons only, and Numbers lessons never change which letters unlock
+  or get the focus. `--import` now also keeps the digits typed in any
+  keybr.com lesson, so numbers practice there carries over.
 
 ## [0.3.2] - 2026-11-17
 
