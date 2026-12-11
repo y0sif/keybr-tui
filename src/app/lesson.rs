@@ -122,7 +122,8 @@ impl App {
     }
 
     /// Called when the user finishes typing all chars in the current batch.
-    /// Saves lesson results, runs scheduler, transitions to summary screen.
+    /// Records the lesson in its type's history, runs the scheduler after a
+    /// Guided lesson, and starts the next lesson.
     pub fn finish_lesson(&mut self) {
         self.lesson_count += 1;
         let wpm = self.lesson_wpm();
@@ -291,6 +292,13 @@ mod tests {
         app.finish_lesson();
         assert_eq!(app.scheduler.active_keys.len(), guided_keys.len() + 1);
         assert_eq!(app.lesson_history.len(), 2);
+        // Only the lesson just finished carries its unlock, so a later
+        // switch back to Guided never shows it again from history.
+        assert!(app.last_lesson.as_ref().unwrap().newly_unlocked.is_some());
+        assert!(app
+            .lesson_history
+            .iter()
+            .all(|r| r.newly_unlocked.is_none()));
 
         // Each type's Metrics row reads its own lessons only: its last
         // one, and no earlier one of the other type to compare against.
