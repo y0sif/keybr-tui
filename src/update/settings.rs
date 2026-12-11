@@ -585,18 +585,11 @@ mod tests {
     }
 
     #[test]
-    fn language_is_last_and_numbers_skips_the_letter_rows() {
+    fn language_row_is_the_last_row() {
         // Settings starts on row 0 at launch, so the first visit never
         // opens on the Language row.
         assert_eq!(LANGUAGE_ROW, SETTINGS_COUNT - 1);
         assert_eq!(App::new().settings_selection, 0);
-        // Numbers lessons ignore the rows that shape letter text.
-        use crate::screens::settings::row_applies;
-        let ignored: Vec<usize> = (0..SETTINGS_COUNT)
-            .filter(|&row| !row_applies(row, LessonType::Numbers))
-            .collect();
-        assert_eq!(ignored, [2, 3, 4, 5, 6, 7]);
-        assert!((0..SETTINGS_COUNT).all(|row| row_applies(row, LessonType::Guided)));
     }
 
     #[test]

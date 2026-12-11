@@ -55,8 +55,8 @@ const GOAL_BAR_CELLS: u32 = 10;
 /// 87 for Turkish's 29, 90 for German's 30). All four rows align to this
 /// band so the labels sit in the same column on every line. It stays the
 /// language's width in a Numbers lesson, so switching the lesson type
-/// moves no row, and the Metrics row keeps room the ten digits' band
-/// would not give it.
+/// leaves the label column in place, and the Metrics row keeps room the
+/// ten digits' band would not give it.
 fn dashboard_width(app: &App) -> u16 {
     LABEL_WIDTH as u16 + app.language.letters().len() as u16 * key_bar::TILE_WIDTH
 }

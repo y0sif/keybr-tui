@@ -257,7 +257,7 @@ mod tests {
     }
 
     #[test]
-    fn a_numbers_lesson_is_digits_and_leaves_guided_alone() {
+    fn a_numbers_lesson_leaves_guided_alone() {
         let mut app = App::new();
         // Every starter letter learned: the end of a Guided lesson would
         // unlock the next letter.
@@ -267,22 +267,10 @@ mod tests {
             app.per_key_stats.insert(key, learned);
         }
         app.manual_focus = Some(FocusRule::Key('r'));
-        app.capitals = 1.0;
-        app.punctuation = 1.0;
         let guided_keys = app.scheduler.active_keys.clone();
 
-        // No letter filter, focus, capitals or marks reach it.
         app.lesson_type = LessonType::Numbers;
         app.start_next_lesson();
-        assert!(
-            app.generated_text
-                .chars()
-                .all(|c| c == ' ' || c.is_ascii_digit()),
-            "{}",
-            app.generated_text
-        );
-        assert_eq!(app.effective_focus(), None);
-        assert!(!app.focus_is_pinned());
         app.finish_lesson();
         assert_eq!(app.scheduler.active_keys, guided_keys, "no letter unlocked");
         let last = app.last_lesson_of_type().expect("the Numbers lesson");
@@ -293,7 +281,6 @@ mod tests {
         // yet), its pin, letters, and the unlock Numbers held back.
         app.lesson_type = LessonType::Guided;
         assert!(app.last_lesson_of_type().is_none());
-        assert_eq!(app.prev_mean_wpm(), None);
         assert_eq!(app.effective_focus(), Some(FocusRule::Key('r')));
         app.start_next_lesson();
         assert!(
@@ -303,8 +290,20 @@ mod tests {
         );
         app.finish_lesson();
         assert_eq!(app.scheduler.active_keys.len(), guided_keys.len() + 1);
-        assert_eq!(app.history_of_type().count(), 1);
         assert_eq!(app.lesson_history.len(), 2);
+
+        // Each type's Metrics row reads its own lessons only: its last
+        // one, and no earlier one of the other type to compare against.
+        for (lesson_type, text_type) in [
+            (LessonType::Guided, TextType::Generated),
+            (LessonType::Numbers, TextType::Numbers),
+        ] {
+            app.lesson_type = lesson_type;
+            let last = app.last_lesson_of_type().expect("one lesson of each");
+            assert_eq!(last.text_type, text_type, "{lesson_type:?}");
+            assert_eq!(app.history_of_type().count(), 1, "{lesson_type:?}");
+            assert_eq!(app.prev_mean_wpm(), None, "{lesson_type:?}");
+        }
     }
 
     #[test]

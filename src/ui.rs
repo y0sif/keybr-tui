@@ -152,14 +152,18 @@ mod tests {
     /// On a short terminal the settings box still holds every row, the
     /// Lesson row and then the Language row last with their values, and
     /// the hint below. The selected row is white, and dark gray where it
-    /// does not apply to the lesson type.
+    /// does not apply to the lesson type, with a hint that says so.
     #[test]
     fn short_terminal_settings_keep_the_language_row_and_the_hint() {
         for &language in Language::ALL {
-            // (lesson type, the selected Fragment Length row's color)
-            for (lesson_type, fg) in [
-                (LessonType::Guided, Color::White),
-                (LessonType::Numbers, Color::DarkGray),
+            // (lesson type, the selected Fragment Length row's color, hint)
+            for (lesson_type, fg, hint) in [
+                (LessonType::Guided, Color::White, "Left/Right to adjust"),
+                (
+                    LessonType::Numbers,
+                    Color::DarkGray,
+                    "Not used by Numbers lessons",
+                ),
             ] {
                 let mut app =
                     App::new_with_language(35, ErrorMode::ForgiveMistakes, None, language);
@@ -197,6 +201,7 @@ mod tests {
                     .find_map(|(y, r)| Some((r.find("> Fragment Length")?, y)))
                     .unwrap_or_else(|| panic!("{case}: no selected row in {rows:#?}"));
                 assert_eq!(buffer[(x as u16, y as u16)].fg, fg, "{case}");
+                assert!(rows[y].contains(hint), "{case}: {}", rows[y]);
             }
         }
     }
