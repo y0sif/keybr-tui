@@ -28,7 +28,6 @@ impl LessonType {
     pub const ALL: &'static [LessonType] = &[LessonType::Guided, LessonType::Numbers];
 
     /// The name the UI shows (keybr.com's tab names, shortened).
-    #[allow(dead_code)] // read by the views
     pub fn label(self) -> &'static str {
         match self {
             LessonType::Guided => "Guided",

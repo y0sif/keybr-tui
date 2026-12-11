@@ -43,7 +43,6 @@ impl App {
     /// True when the current lesson type practices `key` now: an unlocked
     /// letter in Guided, any digit in Numbers (keybr.com's Numbers lesson
     /// teaches every digit from the start).
-    #[allow(dead_code)] // read by the views
     pub fn is_key_active(&self, key: char) -> bool {
         match self.lesson_type {
             LessonType::Guided => self.scheduler.active_keys.contains(&key),
@@ -60,7 +59,6 @@ impl App {
     }
 
     /// The latest finished lesson of the current lesson type.
-    #[allow(dead_code)] // read by the views
     pub fn last_lesson_of_type(&self) -> Option<&LessonResult> {
         let text_type = self.lesson_type.text_type();
         self.last_lesson

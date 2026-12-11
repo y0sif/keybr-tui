@@ -15,17 +15,20 @@
 //! + 'b' unlocked!                       (only shown right after an unlock)
 //! ```
 //!
-//! The heatmap is one colored tile per letter, alphabetical. On a narrow
-//! terminal it splits into balanced rows under the same label:
+//! The heatmap is one colored tile per key the lesson type practices
+//! (`App::practice_keys`): the language's letters, alphabetical, or the
+//! ten digits. On a narrow terminal it splits into balanced rows under the
+//! same label:
 //!
 //! ```text
 //! All keys:    A  B  C  D  E  F  G  H  I  J  K  L  M
 //!              N  O  P  Q  R  S  T  U  V  W  X  Y  Z
 //! ```
 //!
-//! All deltas read from `App::lesson_history`, which is an in-memory rolling
-//! window (not persisted); when there's not enough history yet the delta
-//! column is suppressed.
+//! The Metrics row and its deltas read the current lesson type's lessons
+//! only (`App::last_lesson_of_type`, `App::history_of_type`); when there's
+//! not enough history of that type yet the delta column is suppressed. The
+//! daily goal counts practice time of every type.
 
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
@@ -38,6 +41,7 @@ use ratatui::{
 use crate::app::{lesson_score, App};
 use crate::components::key_bar;
 use crate::engine::filter::FocusRule;
+use crate::engine::LessonType;
 
 /// Width reserved for row labels (e.g. "Metrics:    "). Keeps section
 /// values left-aligned in a consistent column across all four rows.
@@ -49,7 +53,10 @@ const GOAL_BAR_CELLS: u32 = 10;
 /// Total width of the dashboard's content band: 12 cols for the label
 /// plus one three-cell heatmap tile per letter (78 cols for English's 26,
 /// 87 for Turkish's 29, 90 for German's 30). All four rows align to this
-/// band so the labels sit in the same column on every line.
+/// band so the labels sit in the same column on every line. It stays the
+/// language's width in a Numbers lesson, so switching the lesson type
+/// moves no row, and the Metrics row keeps room the ten digits' band
+/// would not give it.
 fn dashboard_width(app: &App) -> u16 {
     LABEL_WIDTH as u16 + app.language.letters().len() as u16 * key_bar::TILE_WIDTH
 }
@@ -60,7 +67,7 @@ fn dashboard_width(app: &App) -> u16 {
 fn heatmap_rows(app: &App, width: u16) -> u16 {
     let band = dashboard_width(app).min(width);
     key_bar::rows_for(
-        app.language.letters().len(),
+        app.practice_keys().len(),
         band.saturating_sub(LABEL_WIDTH as u16),
     )
 }
@@ -137,8 +144,9 @@ fn render_metrics_row(app: &App, frame: &mut Frame, area: Rect) {
     // The metrics row reflects the most recently *completed* lesson — never
     // in-progress values. Falling back to live `lesson_wpm()` / `lesson_accuracy()`
     // here made the row flicker every keystroke on the first lesson, which
-    // read as buggy. Until at least one lesson is done, show placeholders.
-    let Some(last) = &app.last_lesson else {
+    // read as buggy. Until at least one lesson of the current type is done,
+    // show placeholders.
+    let Some(last) = app.last_lesson_of_type() else {
         spans.push(Span::styled("—  wpm", dim));
         spans.push(sep.clone());
         spans.push(Span::styled("—  acc", dim));
@@ -245,10 +253,17 @@ fn render_current_key_row(app: &App, frame: &mut Frame, area: Rect) {
     let mut spans: Vec<Span<'static>> = vec![label_span("Current:")];
 
     let Some(rule) = app.effective_focus() else {
-        // No focused key (every active key is "learned"). Say so
-        // explicitly rather than leaving the row blank — that's a
-        // milestone worth highlighting.
-        spans.push(Span::styled("all keys at target speed", dim));
+        let text = match app.lesson_type {
+            // No focused key (every active key is "learned"). Say so
+            // explicitly rather than leaving the row blank — that's a
+            // milestone worth highlighting.
+            LessonType::Guided => "all keys at target speed",
+            // Every digit is in play from the first lesson and none is
+            // focused: keybr.com's wording for a lesson with no focused
+            // key (packages/keybr-lesson-ui/lib/CurrentKey.tsx).
+            LessonType::Numbers => "All keys are unlocked.",
+        };
+        spans.push(Span::styled(text, dim));
         render_row(app, frame, area, spans);
         return;
     };
@@ -267,9 +282,7 @@ fn render_current_key_row(app: &App, frame: &mut Frame, area: Rect) {
     let best_conf = stats
         .map(|s| s.best_confidence(app.target_cpm))
         .unwrap_or(0.0);
-    let active_set: std::collections::HashSet<char> =
-        app.scheduler.active_keys.iter().copied().collect();
-    let is_active = active_set.contains(&focused);
+    let is_active = app.is_key_active(focused);
 
     // The focus is a manual pin when it came from the pin itself (a
     // stale pin already fell back to auto inside `effective_focus`).
@@ -366,7 +379,9 @@ fn render_daily_goal_row(app: &App, frame: &mut Frame, area: Rect) {
 // ─── Row 5: unlock callout (ephemeral) ─────────────────────────────────
 
 fn render_callout_row(app: &App, frame: &mut Frame, area: Rect) {
-    let unlocked = app.last_lesson.as_ref().and_then(|r| r.newly_unlocked);
+    // Only a lesson of the current type can carry an unlock: a Guided
+    // unlock is not news in Numbers, which unlocks nothing.
+    let unlocked = app.last_lesson_of_type().and_then(|r| r.newly_unlocked);
     let Some(ch) = unlocked else {
         return; // blank row when there's nothing to celebrate
     };

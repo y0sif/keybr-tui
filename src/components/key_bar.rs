@@ -97,11 +97,9 @@ pub fn rows_for(letter_count: usize, available_width: u16) -> u16 {
 }
 
 pub fn render(app: &App, frame: &mut Frame, area: Rect) {
-    let active_set: std::collections::HashSet<char> =
-        app.scheduler.active_keys.iter().copied().collect();
     // Every letter the focus rule involves lights up, so a combination
     // drill highlights both halves of its reach and a single-key focus
-    // stays the one-tile case it always was.
+    // stays the one-tile case it always was. A Numbers lesson has no focus.
     let focus_letters: Vec<char> = app
         .effective_focus()
         .map(|rule| rule.letters())
@@ -113,12 +111,12 @@ pub fn render(app: &App, frame: &mut Frame, area: Rect) {
     // Each key takes 3 cells (space + letter + space). Adjacent tiles
     // share no gap so the heatmap reads as one continuous colored band,
     // matching keybr.com's tile grid.
-    // One tile per letter of the practice language, in alphabetical order.
-    let letters = app.language.letters();
-    let tiles: Vec<Vec<Span<'static>>> = letters
+    // One tile per key the lesson type practices: the language's letters
+    // in alphabetical order, or the ten digits.
+    let keys = app.practice_keys();
+    let tiles: Vec<Vec<Span<'static>>> = keys
         .iter()
         .map(|&key| {
-            let is_active = active_set.contains(&key);
             let best_conf = app
                 .per_key_stats
                 .get(&key)
@@ -130,7 +128,7 @@ pub fn render(app: &App, frame: &mut Frame, area: Rect) {
                 app.language,
                 key,
                 best_conf,
-                is_active,
+                app.is_key_active(key),
                 is_focused,
                 is_focused && focus_is_pinned,
             )
@@ -142,23 +140,18 @@ pub fn render(app: &App, frame: &mut Frame, area: Rect) {
     // dashboard reserves `rows_for` of them) rather than cut off at the
     // right edge. ratatui's `Wrap` can't do it: it breaks on whitespace,
     // and every tile has a space inside it.
-    let rows = rows_for(letters.len(), area.width);
-    let per_row = letters.len().div_ceil(rows as usize).max(1);
+    let rows = rows_for(keys.len(), area.width);
+    let per_row = keys.len().div_ceil(rows as usize).max(1);
     let lines: Vec<Line<'static>> = tiles
         .chunks(per_row)
         .map(|row| Line::from(row.concat()))
         .collect();
 
-    // Center the single row when it fits. Wrapped rows are left-aligned,
-    // so each tile column starts at the same x on every row.
-    let row_width: u16 = letters.len() as u16 * TILE_WIDTH;
-    let alignment = if area.width >= row_width {
-        Alignment::Center
-    } else {
-        Alignment::Left
-    };
-
-    let para = Paragraph::new(lines).alignment(alignment);
+    // Left-aligned, so the tiles start right after the row's label and
+    // each tile column starts at the same x on every wrapped row. The
+    // letters fill the dashboard's band exactly; the ten digits take the
+    // left of it.
+    let para = Paragraph::new(lines).alignment(Alignment::Left);
     frame.render_widget(para, area);
 }
 

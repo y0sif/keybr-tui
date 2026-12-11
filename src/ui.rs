@@ -71,17 +71,23 @@ fn render_footer(app: &App, frame: &mut Frame, area: Rect) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::engine::Language;
-    use ratatui::{backend::TestBackend, buffer::Buffer, Terminal};
+    use crate::app::LessonResult;
+    use crate::engine::numbers::DIGITS;
+    use crate::engine::{Language, LessonType, TextType};
+    use ratatui::{backend::TestBackend, buffer::Buffer, style::Modifier, Terminal};
 
-    /// Render a fresh app's typing screen into a `width` x 30 buffer.
-    fn render_typing(language: Language, width: u16) -> (App, Buffer) {
+    /// A fresh app on the typing screen.
+    fn typing_app(language: Language) -> App {
         let mut app = App::new_with_language(35, ErrorMode::ForgiveMistakes, None, language);
         app.screen = AppScreen::Typing;
+        app
+    }
+
+    /// Render `app`'s screen into a `width` x 30 buffer.
+    fn draw(app: &App, width: u16) -> Buffer {
         let mut terminal = Terminal::new(TestBackend::new(width, 30)).expect("terminal");
-        terminal.draw(|frame| view(&app, frame)).expect("draw");
-        let buffer = terminal.backend().buffer().clone();
-        (app, buffer)
+        terminal.draw(|frame| view(app, frame)).expect("draw");
+        terminal.backend().buffer().clone()
     }
 
     fn row_text(buffer: &Buffer, y: u16) -> String {
@@ -114,7 +120,8 @@ mod tests {
     #[test]
     fn narrow_terminal_wraps_the_heatmap_without_losing_letters() {
         for &language in Language::ALL {
-            let (app, buffer) = render_typing(language, 80);
+            let app = typing_app(language);
+            let buffer = draw(&app, 80);
             let heatmap_rows = dashboard::height(&app, 80) - 4;
             assert_eq!(heatmap_rows, 2, "{language:?}");
 
@@ -143,63 +150,131 @@ mod tests {
     }
 
     /// On a short terminal the settings box still holds every row, the
-    /// Language row last with its language's own name, and the hint below.
+    /// Lesson row and then the Language row last with their values, and
+    /// the hint below. The selected row is white, and dark gray where it
+    /// does not apply to the lesson type.
     #[test]
     fn short_terminal_settings_keep_the_language_row_and_the_hint() {
         for &language in Language::ALL {
-            let mut app = App::new_with_language(35, ErrorMode::ForgiveMistakes, None, language);
-            app.screen = AppScreen::Settings;
-            let mut terminal = Terminal::new(TestBackend::new(120, 14)).expect("terminal");
-            terminal.draw(|frame| view(&app, frame)).expect("draw");
-            let buffer = terminal.backend().buffer().clone();
-            let rows: Vec<String> = (0..14).map(|y| row_text(&buffer, y)).collect();
+            // (lesson type, the selected Fragment Length row's color)
+            for (lesson_type, fg) in [
+                (LessonType::Guided, Color::White),
+                (LessonType::Numbers, Color::DarkGray),
+            ] {
+                let mut app =
+                    App::new_with_language(35, ErrorMode::ForgiveMistakes, None, language);
+                app.screen = AppScreen::Settings;
+                app.lesson_type = lesson_type;
+                app.settings_selection = 2;
+                let mut terminal = Terminal::new(TestBackend::new(120, 14)).expect("terminal");
+                terminal.draw(|frame| view(&app, frame)).expect("draw");
+                let buffer = terminal.backend().buffer().clone();
+                let rows: Vec<String> = (0..14).map(|y| row_text(&buffer, y)).collect();
+                let case = format!("{language:?} {lesson_type:?}");
 
-            let language_row = rows
-                .iter()
-                .position(|r| r.contains("Language"))
-                .unwrap_or_else(|| panic!("{language:?}: no Language row in {rows:#?}"));
-            assert!(
-                rows[language_row].contains(language.display_name()),
-                "{language:?}"
-            );
-            assert!(
-                rows[language_row - 1].contains("Punctuation"),
-                "{language:?}"
-            );
-            assert!(
-                rows[language_row + 1..]
+                let language_row = rows
                     .iter()
-                    .any(|r| r.contains("[Esc] Back to menu")),
-                "{language:?}: hint clipped in {rows:#?}"
-            );
+                    .position(|r| r.contains("Language"))
+                    .unwrap_or_else(|| panic!("{case}: no Language row in {rows:#?}"));
+                assert!(
+                    rows[language_row].contains(language.display_name()),
+                    "{case}"
+                );
+                let lesson = format!("Lesson              [  {}  ]", lesson_type.label());
+                assert!(rows[language_row - 1].contains(&lesson), "{case}");
+                assert!(rows[language_row - 2].contains("Punctuation"), "{case}");
+                assert!(
+                    rows[language_row + 1..]
+                        .iter()
+                        .any(|r| r.contains("[Esc] Back to menu")),
+                    "{case}: hint clipped in {rows:#?}"
+                );
+
+                // Blank up to the marker, so its byte offset is its column.
+                let (x, y) = rows
+                    .iter()
+                    .enumerate()
+                    .find_map(|(y, r)| Some((r.find("> Fragment Length")?, y)))
+                    .unwrap_or_else(|| panic!("{case}: no selected row in {rows:#?}"));
+                assert_eq!(buffer[(x as u16, y as u16)].fg, fg, "{case}");
+            }
         }
     }
 
     /// Wide enough for the single row, the dashboard keeps its five rows
-    /// and the heatmap sits centered on row 1, as it always has.
+    /// and the heatmap sits centered on row 1, as it always has. Each
+    /// lesson type shows its own keys and its own lessons: after a Guided
+    /// lesson that unlocked a letter, Numbers shows the ten digits, all
+    /// unlocked and none focused, keybr.com's line for no focused key, no
+    /// lesson of its own yet and no unlock.
     #[test]
     fn wide_terminal_keeps_the_single_centered_row() {
         // Wide enough for the longest alphabet's row.
         let longest = Language::ALL.iter().map(|l| l.letters().len()).max();
         let width = 12 + longest.unwrap() as u16 * 3;
         for &language in Language::ALL {
-            let (app, buffer) = render_typing(language, width);
-            assert_eq!(dashboard::height(&app, width), 5, "{language:?}");
-
             let letters = language.letters();
-            let band = 12 + letters.len() as u16 * 3;
-            let left = (width - band) / 2;
-            // Everything left of the band is blank, so byte offset = column.
-            assert!(row_text(&buffer, 1)[left as usize..].starts_with("All keys:"));
-            // Trimmed, a tile is its label: one letter centered, or the
-            // two of Armenian `ԵՎ`.
-            for (i, &c) in letters.iter().enumerate() {
-                let x = left + 12 + 3 * i as u16;
-                let tile: String = (x..x + 3).map(|x| buffer[(x, 1)].symbol()).collect();
-                assert_eq!(tile.trim(), language.upper(c), "{language:?}");
+            // (lesson type, tiles, locked tiles, focused tiles, Metrics,
+            // Current and callout row text)
+            let cases = [
+                (
+                    LessonType::Guided,
+                    letters,
+                    letters.len() - 6,
+                    1,
+                    "40 wpm",
+                    "last —",
+                    "+ 'b' unlocked!",
+                ),
+                (
+                    LessonType::Numbers,
+                    &DIGITS[..],
+                    0,
+                    0,
+                    "—  wpm",
+                    "All keys are unlocked.",
+                    "",
+                ),
+            ];
+            for (lesson_type, keys, locked, focused, metrics, current, callout) in cases {
+                let mut app = typing_app(language);
+                app.last_lesson = Some(LessonResult {
+                    wpm: 40.0,
+                    accuracy: 95.0,
+                    text_type: TextType::Generated,
+                    newly_unlocked: Some('b'),
+                });
+                app.lesson_type = lesson_type;
+                let buffer = draw(&app, width);
+                let case = format!("{language:?} {lesson_type:?}");
+                assert_eq!(dashboard::height(&app, width), 5, "{case}");
+
+                // The band is the language's in every lesson type.
+                let band = 12 + letters.len() as u16 * 3;
+                let left = (width - band) / 2;
+                // Everything left of the band is blank, so byte offset = column.
+                let row = |y: u16| row_text(&buffer, y)[left as usize..].to_string();
+                assert!(row(0).starts_with("Metrics:"), "{case}");
+                assert!(row(0).contains(metrics), "{case}: {}", row(0));
+                assert!(row(1).starts_with("All keys:"), "{case}");
+                // Trimmed, a tile is its label: one letter centered, or the
+                // two of Armenian `ԵՎ`. Its middle cell carries its style.
+                let mut tiles = (0, 0);
+                for (i, &c) in keys.iter().enumerate() {
+                    let x = left + 12 + 3 * i as u16;
+                    let tile: String = (x..x + 3).map(|x| buffer[(x, 1)].symbol()).collect();
+                    assert_eq!(tile.trim(), language.upper(c), "{case}");
+                    let middle = &buffer[(x + 1, 1)];
+                    tiles.0 += usize::from(middle.bg == Color::DarkGray);
+                    tiles.1 += usize::from(middle.modifier.contains(Modifier::BOLD));
+                }
+                assert_eq!(tiles, (locked, focused), "{case}: (locked, focused)");
+                let shown: String = keys.iter().map(|&c| language.upper(c)).collect();
+                assert_eq!(tile_letters(&buffer, 1), shown, "{case}");
+                assert!(row(2).starts_with("Current:"), "{case}");
+                assert!(row(2).contains(current), "{case}: {}", row(2));
+                assert_eq!(row(4).trim(), callout, "{case}");
             }
-            assert_eq!(tile_letters(&buffer, 1), all_tiles(language));
-            assert!(row_text(&buffer, 2)[left as usize..].starts_with("Current:"));
         }
     }
 }

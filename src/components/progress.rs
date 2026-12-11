@@ -7,6 +7,7 @@ use ratatui::{
 };
 
 use crate::app::App;
+use crate::engine::LessonType;
 use crate::metrics::KeyStats;
 use crate::screens::progress::{screen_layout, scrolling_rows};
 
@@ -21,8 +22,20 @@ const W_STATUS: usize = 12;
 
 const NO_SAMPLE: &str = "—";
 
+/// The table's keys, in its order: Guided's letters in the order they
+/// unlock, or the ten digits a Numbers lesson teaches all at once. As many
+/// as `App::practice_keys`, which `update` scrolls over. `pub(crate)` so
+/// the taria tree (`crate::tree`, unix only) lists the same rows.
+pub(crate) fn table_keys(app: &App) -> Vec<char> {
+    match app.lesson_type {
+        LessonType::Guided => app.language.unlock_order().to_vec(),
+        LessonType::Numbers => app.practice_keys(),
+    }
+}
+
 /// Progress tier derived from confidence vs. target CPM.
-/// `Locked` keys haven't been unlocked by the scheduler yet.
+/// `Locked` keys haven't been unlocked by the scheduler yet; a Numbers
+/// lesson has none.
 /// `pub(crate)` so the taria tree (`crate::tree`, unix only) reports the
 /// same tiers the human sees, from the same thresholds.
 pub(crate) enum Tier {
@@ -91,8 +104,6 @@ pub fn render(app: &App, frame: &mut Frame, area: Rect) {
 
     // Table content
     let inner = centered_rect(v_chunks[1], 80);
-    let active_set: std::collections::HashSet<char> =
-        app.scheduler.active_keys.iter().copied().collect();
 
     let mut lines: Vec<Line> = Vec::new();
 
@@ -148,16 +159,15 @@ pub fn render(app: &App, frame: &mut Frame, area: Rect) {
     // A list taller than the table scrolls. The offset is clamped here as
     // well as in `update`, since a resize that makes room for more rows
     // lowers the limit between keys.
-    let letters = app.language.unlock_order();
-    let scrolling = scrolling_rows(inner.height, letters.len());
-    let first = scrolling.map_or(0, |rows| app.progress_scroll.min(letters.len() - rows));
-    let shown = &letters[first..first + scrolling.unwrap_or(letters.len())];
+    let keys = table_keys(app);
+    let scrolling = scrolling_rows(inner.height, keys.len());
+    let first = scrolling.map_or(0, |rows| app.progress_scroll.min(keys.len() - rows));
+    let shown = &keys[first..first + scrolling.unwrap_or(keys.len())];
     for &key in shown {
-        let is_active = active_set.contains(&key);
         let is_focused = focus_letters.contains(&key);
 
         let stats = app.per_key_stats.get(&key);
-        let tier = tier_for(is_active, stats, app.target_cpm);
+        let tier = tier_for(app.is_key_active(key), stats, app.target_cpm);
 
         let (wpm_str, best_str, attempts_str, errors_str) = match stats {
             Some(s) => (
@@ -202,10 +212,10 @@ pub fn render(app: &App, frame: &mut Frame, area: Rect) {
         lines.push(Line::from(Span::styled(row, style)));
     }
 
-    // Say how many letters are out of view, and on which side.
+    // Say how many keys are out of view, and on which side.
     if scrolling.is_some() {
         let above = first;
-        let below = letters.len() - first - shown.len();
+        let below = keys.len() - first - shown.len();
         let mut more = Vec::new();
         if above > 0 {
             more.push(format!("↑ {above} more"));
@@ -257,7 +267,7 @@ fn centered_rect(area: Rect, max_width_pct: u16) -> Rect {
 mod tests {
     use super::*;
     use crate::app::{AppScreen, ErrorMode};
-    use crate::engine::Language;
+    use crate::engine::{Language, LessonType};
     use crate::events::AppEvent;
     use crate::update::update;
     use ratatui::{
@@ -333,6 +343,8 @@ mod tests {
 
     /// A list that fits draws exactly what it did before scrolling existed,
     /// cell for cell and style for style: no "more" line, no scroll hint.
+    /// A Numbers lesson's list is the ten digits in order, each one taught
+    /// from the start: no Locked tier and no focus.
     #[test]
     fn a_list_that_fits_renders_as_before() {
         let buffer = draw(&progress_app(Language::English, 33), 80, 33);
@@ -362,6 +374,17 @@ mod tests {
             expected.set_style(Rect::new(x.start, y, x.end - x.start, 1), style);
         }
         assert_eq!(buffer, expected);
+
+        let mut app = progress_app(Language::English, 33);
+        app.lesson_type = LessonType::Numbers;
+        let buffer = draw(&app, 80, 33);
+        for (i, digit) in ('0'..='9').enumerate() {
+            let row = format!("          {digit}        ~      ~           ~         ~  Early");
+            let y = 4 + i as u16;
+            assert_eq!(row_text(&buffer, y).trim_end(), row.replace('~', NO_SAMPLE));
+            assert_eq!(buffer[(10, y)].fg, Color::White, "row {y}");
+        }
+        assert_eq!(row_text(&buffer, 14).trim(), "", "nothing below the digits");
     }
 
     /// German's letters on a 30-row terminal: the 25-row table holds the
