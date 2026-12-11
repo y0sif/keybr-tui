@@ -407,6 +407,7 @@ mod tests {
         en.scheduler.alphabet_size = 0.25;
         en.capitals = 0.3;
         en.punctuation = 0.15;
+        en.lesson_type = LessonType::Numbers;
 
         let de = en.switched_to(Language::German, None);
         assert_eq!(de.target_wpm(), 50);
@@ -419,6 +420,8 @@ mod tests {
         assert_eq!(de.scheduler.alphabet_size, 0.25);
         assert_eq!(de.capitals, 0.3);
         assert_eq!(de.punctuation, 0.15);
+        assert_eq!(de.lesson_type, LessonType::Numbers);
+        assert_eq!(de.to_config().lesson_type, "numbers");
         // Applied, not only stored: German's forced letters are unlocked
         // and the drill list follows them (the debug_assert in
         // `available_patterns` checks that).

@@ -53,6 +53,12 @@ pub(crate) fn chance_value(chance: f64) -> String {
     format!("{:.0}%", chance * 100.0)
 }
 
+/// Why a row that does not apply to the lesson type is dimmed: the hint
+/// of such a row while selected. `pub(crate)` for the taria tree, as above.
+pub(crate) fn unused_row_note(app: &App) -> String {
+    format!("Not used by {} lessons", app.lesson_type.label())
+}
+
 pub fn render(app: &App, frame: &mut Frame, area: Rect) {
     let v_chunks = Layout::default()
         .direction(Direction::Vertical)
@@ -130,10 +136,12 @@ pub fn render(app: &App, frame: &mut Frame, area: Rect) {
     ];
     for (row, (label, value, verb)) in rows.into_iter().enumerate() {
         let selected = app.settings_selection == row;
+        let applies = row_applies(row, app.lesson_type);
         // The selected row is white and bold. A row that does not shape
         // the current lesson type's text stays dark gray even selected
-        // (bold, so the selection still shows), and stays editable.
-        let fg = if selected && row_applies(row, app.lesson_type) {
+        // (bold, so the selection still shows), and stays editable; its
+        // hint then says why it is dimmed.
+        let fg = if selected && applies {
             Color::White
         } else {
             Color::DarkGray
@@ -143,13 +151,15 @@ pub fn render(app: &App, frame: &mut Frame, area: Rect) {
             style = style.add_modifier(Modifier::BOLD);
         }
         let marker = if selected { "> " } else { "  " };
+        let hint = if selected && !applies {
+            unused_row_note(app)
+        } else {
+            format!("Left/Right to {verb}")
+        };
         lines.push(Line::from(vec![
             Span::styled(format!("{marker}{label}"), style),
             Span::styled(format!("[  {value}  ]"), style),
-            Span::styled(
-                format!("     Left/Right to {verb}"),
-                Style::default().fg(Color::DarkGray),
-            ),
+            Span::styled(format!("     {hint}"), Style::default().fg(Color::DarkGray)),
         ]));
     }
 

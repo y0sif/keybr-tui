@@ -17,7 +17,9 @@ use taria_ratatui::taria::{Action, Node, Role};
 
 use crate::app::{App, AppScreen, ErrorMode};
 use crate::components::progress::{table_keys, tier_for};
-use crate::components::settings::{chance_value, focus_letter_value, focus_pattern_value};
+use crate::components::settings::{
+    chance_value, focus_letter_value, focus_pattern_value, unused_row_note,
+};
 use crate::engine::scheduler::forced_extra_letters;
 use crate::engine::LessonType;
 use crate::screens::menu::MENU_ITEMS;
@@ -284,7 +286,7 @@ fn settings_nodes(app: &App) -> Vec<Node> {
         if row_applies(i, app.lesson_type) {
             row
         } else {
-            row.description(format!("Not used by {} lessons", app.lesson_type.label()))
+            row.description(unused_row_note(app))
         }
     });
     vec![Node::new("settings", Role::List)
