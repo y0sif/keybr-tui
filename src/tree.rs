@@ -16,11 +16,12 @@ use taria_ratatui::taria::id::IdSpace;
 use taria_ratatui::taria::{Action, Node, Role};
 
 use crate::app::{App, AppScreen, ErrorMode};
-use crate::components::progress::tier_for;
+use crate::components::progress::{table_keys, tier_for};
 use crate::components::settings::{chance_value, focus_letter_value, focus_pattern_value};
 use crate::engine::scheduler::forced_extra_letters;
+use crate::engine::LessonType;
 use crate::screens::menu::MENU_ITEMS;
-use crate::screens::settings::SETTINGS_COUNT;
+use crate::screens::settings::{row_applies, SETTINGS_COUNT};
 
 /// Id space for the main menu's rows: `menu-start-practice`, and so on.
 ///
@@ -137,12 +138,12 @@ fn typing_nodes(app: &App) -> Vec<Node> {
         Node::new("stat-accuracy", Role::Text)
             .label("Accuracy")
             .value(format!("{:.0}%", app.lesson_accuracy())),
-        // The dashboard's heatmap, one tile per letter of the practice
-        // alphabet. Its whole meaning is carried by background colors an
+        // The dashboard's heatmap, one tile per key the lesson type
+        // practices. Its whole meaning is carried by background colors an
         // agent cannot see, which is what `Chart` is for: publish the
         // confidences the colors were made from.
         Node::new("key-heatmap", Role::Chart)
-            .label("All keys — confidence per unlocked letter")
+            .label("All keys — confidence per unlocked key")
             .value(heatmap_value(app)),
     ];
     // Both dashboard rows below are conditional on screen, so they are
@@ -169,7 +170,7 @@ fn typing_nodes(app: &App) -> Vec<Node> {
     // by itself. `Status` exists for exactly this — unpublished, an unlock
     // that happens between two `read_tree` calls is invisible, and the agent
     // reads the app as having done nothing.
-    if let Some(ch) = app.last_lesson.as_ref().and_then(|r| r.newly_unlocked) {
+    if let Some(ch) = app.last_lesson_of_type().and_then(|r| r.newly_unlocked) {
         nodes.push(
             Node::new("unlock-notice", Role::Status)
                 .label("Letter unlocked")
@@ -187,35 +188,40 @@ fn typing_nodes(app: &App) -> Vec<Node> {
     nodes
 }
 
-/// The numbers behind the heatmap's colors: every unlocked letter with its
-/// best confidence against the current target speed, plus how many letters
-/// are still locked.
+/// The numbers behind the heatmap's colors: every unlocked key with its
+/// best confidence against the current target speed, in the progress
+/// table's order. Guided adds how many letters are still locked; Numbers
+/// has every digit unlocked from the start.
 fn heatmap_value(app: &App) -> String {
-    let mut parts: Vec<String> = Vec::new();
-    let order = app.language.unlock_order();
-    for &key in order.iter() {
-        if !app.scheduler.active_keys.contains(&key) {
-            continue;
+    let order = table_keys(app);
+    let parts: Vec<String> = order
+        .iter()
+        .filter(|&&key| app.is_key_active(key))
+        .map(|&key| {
+            let conf = app
+                .per_key_stats
+                .get(&key)
+                .map(|s| s.best_confidence(app.target_cpm))
+                .unwrap_or(0.0);
+            format!("{key} {:.0}%", conf * 100.0)
+        })
+        .collect();
+    match app.lesson_type {
+        LessonType::Guided => {
+            let locked = order.len().saturating_sub(app.scheduler.active_keys.len());
+            if parts.is_empty() {
+                return format!("no letters unlocked, {locked} locked");
+            }
+            format!("{}; {locked} locked", parts.join(", "))
         }
-        let conf = app
-            .per_key_stats
-            .get(&key)
-            .map(|s| s.best_confidence(app.target_cpm))
-            .unwrap_or(0.0);
-        parts.push(format!("{key} {:.0}%", conf * 100.0));
+        LessonType::Numbers => parts.join(", "),
     }
-    let locked = order.len().saturating_sub(app.scheduler.active_keys.len());
-    if parts.is_empty() {
-        return format!("no letters unlocked, {locked} locked");
-    }
-    format!("{}; {locked} locked", parts.join(", "))
 }
 
 fn progress_nodes(app: &App) -> Vec<Node> {
-    let rows = app.language.unlock_order().iter().map(|&key| {
-        let is_active = app.scheduler.active_keys.contains(&key);
+    let rows = table_keys(app).into_iter().map(|key| {
         let stats = app.per_key_stats.get(&key);
-        let tier = tier_for(is_active, stats, app.target_cpm);
+        let tier = tier_for(app.is_key_active(key), stats, app.target_cpm);
         let fmt = |v: Option<f64>| match v {
             Some(v) => format!("{}", v.round() as i64),
             None => "—".to_string(),
@@ -263,7 +269,7 @@ fn settings_nodes(app: &App) -> Vec<Node> {
         ("Language", app.language.display_name().to_string()),
     ];
     let children = rows.into_iter().enumerate().map(|(i, (label, value))| {
-        Node::new(setting_id(i), Role::ListItem)
+        let row = Node::new(setting_id(i), Role::ListItem)
             .label(label)
             .value(value)
             .focused(i == app.settings_selection)
@@ -271,7 +277,15 @@ fn settings_nodes(app: &App) -> Vec<Node> {
                 Action::Select,
                 Action::Custom("increase".into()),
                 Action::Custom("decrease".into()),
-            ])
+            ]);
+        // A row that does not shape this lesson type's text is dimmed on
+        // screen but still editable, so it is not `disabled` (which would
+        // strip its actions): the description says why it is dimmed.
+        if row_applies(i, app.lesson_type) {
+            row
+        } else {
+            row.description(format!("Not used by {} lessons", app.lesson_type.label()))
+        }
     });
     vec![Node::new("settings", Role::List)
         .label("Settings")
@@ -401,7 +415,9 @@ mod tests {
 
     /// The three dashboard rows an agent could not see before: the heatmap
     /// (colour only), the daily-goal bar, and the unlock callout, which is
-    /// on screen for one lesson and then gone by itself.
+    /// on screen for one lesson and then gone by itself. In Numbers the
+    /// heatmap is the ten digits, none locked, and a Guided unlock is not
+    /// on screen.
     #[test]
     fn typing_screen_publishes_the_dashboard_rows() {
         let mut app = App::new();
@@ -435,6 +451,14 @@ mod tests {
         let notice = find(&with_notice, "unlock-notice").expect("unlock notice");
         assert_eq!(notice.role, Role::Status);
         assert_eq!(notice.value.as_deref(), Some("+ 'b' unlocked!"));
+
+        app.lesson_type = LessonType::Numbers;
+        let numbers = build_nodes(&app);
+        assert_eq!(
+            find(&numbers, "key-heatmap").unwrap().value.as_deref(),
+            Some("0 0%, 1 0%, 2 0%, 3 0%, 4 0%, 5 0%, 6 0%, 7 0%, 8 0%, 9 0%")
+        );
+        assert!(find(&numbers, "unlock-notice").is_none());
     }
 
     #[test]
@@ -448,35 +472,60 @@ mod tests {
         // 'e' heads the unlock order and is active from lesson one.
         let row = find(&nodes, "progress-key-e").unwrap();
         assert!(row.value.as_deref().unwrap().contains("Early"));
+
+        // Numbers: a row per digit, all taught from the start, none Locked.
+        app.lesson_type = LessonType::Numbers;
+        let nodes = build_nodes(&app);
+        let rows = &find(&nodes, "progress").unwrap().children;
+        let ids: Vec<&str> = rows.iter().map(|n| n.id.0.as_str()).collect();
+        let digits: Vec<String> = ('0'..='9').map(|d| format!("progress-key-{d}")).collect();
+        assert_eq!(ids, digits);
+        for row in rows {
+            assert!(row.value.as_deref().unwrap().ends_with("Early"), "{row:?}");
+        }
     }
 
+    /// Every row publishes its value. In Numbers, a row that does not
+    /// shape its text says so in its description, and keeps its actions:
+    /// it is dimmed on screen, not disabled.
     #[test]
     fn settings_rows_reflect_current_values() {
         let mut app = App::new();
         app.screen = AppScreen::Settings;
         app.capitals = 0.25;
         app.punctuation = 0.05;
-        let nodes = build_nodes(&app);
-        let expect = [
-            ("setting-target-wpm", "35"),
-            ("setting-error-mode", "Forgive Mistakes"),
-            ("setting-fragment-length", "100"),
-            ("setting-alphabet-size", "+0 letters"),
-            ("setting-focus-letter", "Auto"),
-            // A fresh profile reaches no drill at all, so the row says so
-            // instead of publishing an empty value or an "Off" that
-            // implies something could be switched on.
-            ("setting-focus-pattern", "None yet"),
-            ("setting-capitals", "25%"),
-            ("setting-punctuation", "5%"),
-            ("setting-language", "English"),
-        ];
-        for (id, value) in expect {
-            let node = find(&nodes, id).expect(id);
-            assert_eq!(node.value.as_deref(), Some(value), "{id}");
-            assert!(node.actions.contains(&Action::Select));
-            assert!(node.actions.contains(&Action::Custom("increase".into())));
-            assert!(node.actions.contains(&Action::Custom("decrease".into())));
+        for &lesson_type in LessonType::ALL {
+            app.lesson_type = lesson_type;
+            let nodes = build_nodes(&app);
+            // (row, value, used by Numbers)
+            let expect = [
+                ("setting-target-wpm", "35", true),
+                ("setting-error-mode", "Forgive Mistakes", true),
+                ("setting-fragment-length", "100", false),
+                ("setting-alphabet-size", "+0 letters", false),
+                ("setting-focus-letter", "Auto", false),
+                // A fresh profile reaches no drill at all, so the row says so
+                // instead of publishing an empty value or an "Off" that
+                // implies something could be switched on.
+                ("setting-focus-pattern", "None yet", false),
+                ("setting-capitals", "25%", false),
+                ("setting-punctuation", "5%", false),
+                ("setting-lesson", lesson_type.label(), true),
+                ("setting-language", "English", true),
+            ];
+            for (id, value, numbers_uses) in expect {
+                let node = find(&nodes, id).expect(id);
+                assert_eq!(node.value.as_deref(), Some(value), "{lesson_type:?} {id}");
+                let unused = lesson_type == LessonType::Numbers && !numbers_uses;
+                assert_eq!(
+                    node.description.as_deref(),
+                    unused.then_some("Not used by Numbers lessons"),
+                    "{lesson_type:?} {id}"
+                );
+                assert!(node.actions.contains(&Action::Select));
+                assert!(node.actions.contains(&Action::Custom("increase".into())));
+                assert!(node.actions.contains(&Action::Custom("decrease".into())));
+            }
         }
     }
 

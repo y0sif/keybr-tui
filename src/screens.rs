@@ -28,7 +28,6 @@ pub mod settings {
     /// Alphabet size (3), the focus letter and pattern (4, 5), Capitals
     /// (6) and Punctuation (7) do not apply to it. Such a row stays
     /// editable; the view dims it.
-    #[allow(dead_code)] // read by the views
     pub fn row_applies(row: usize, lesson: LessonType) -> bool {
         match lesson {
             LessonType::Guided => true,

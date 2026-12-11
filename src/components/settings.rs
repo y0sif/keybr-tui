@@ -8,7 +8,8 @@ use ratatui::{
 
 use crate::app::{App, ErrorMode};
 use crate::engine::filter::FocusRule;
-use crate::screens::settings::LANGUAGE_ROW;
+use crate::engine::scheduler::forced_extra_letters;
+use crate::screens::settings::{row_applies, SETTINGS_COUNT};
 
 /// Value shown by the "Focus letter" row: the pinned letter, or "Auto"
 /// when the scheduler picks. A pattern pin shares the same field, and
@@ -57,11 +58,11 @@ pub fn render(app: &App, frame: &mut Frame, area: Rect) {
         .direction(Direction::Vertical)
         .constraints([
             Constraint::Percentage(30),
-            // Title + blank + 9 rows + blank + hint = 13 lines, plus a
+            // Title + blank + 10 rows + blank + hint = 14 lines, plus a
             // row of slack. Each new row takes a line from that slack, so
             // grow this with it: a settings screen that silently clips its
             // "[Esc] Back to menu" hint is worse than a taller box.
-            Constraint::Min(14),
+            Constraint::Min(15),
             Constraint::Percentage(30),
         ])
         .split(area);
@@ -79,200 +80,78 @@ pub fn render(app: &App, frame: &mut Frame, area: Rect) {
     )));
     lines.push(Line::from(""));
 
-    // Target WPM
-    let wpm_style = if app.settings_selection == 0 {
-        Style::default()
-            .fg(Color::White)
-            .add_modifier(Modifier::BOLD)
-    } else {
-        Style::default().fg(Color::DarkGray)
-    };
-    let wpm_marker = if app.settings_selection == 0 {
-        "> "
-    } else {
-        "  "
-    };
-    lines.push(Line::from(vec![
-        Span::styled(format!("{}Target WPM         ", wpm_marker), wpm_style),
-        Span::styled(format!("[  {}  ]", app.target_wpm()), wpm_style),
-        Span::styled(
-            "     Left/Right to adjust",
-            Style::default().fg(Color::DarkGray),
-        ),
-    ]));
-
-    // Error Mode
-    let mode_style = if app.settings_selection == 1 {
-        Style::default()
-            .fg(Color::White)
-            .add_modifier(Modifier::BOLD)
-    } else {
-        Style::default().fg(Color::DarkGray)
-    };
-    let mode_marker = if app.settings_selection == 1 {
-        "> "
-    } else {
-        "  "
-    };
     let mode_label = match app.error_mode {
         ErrorMode::ForgiveMistakes => "Forgive Mistakes",
         ErrorMode::StopOnError => "Stop On Error",
     };
-    lines.push(Line::from(vec![
-        Span::styled(format!("{}Error Mode         ", mode_marker), mode_style),
-        Span::styled(format!("[  {}  ]", mode_label), mode_style),
-        Span::styled(
-            "     Left/Right to toggle",
-            Style::default().fg(Color::DarkGray),
+    let extra = forced_extra_letters(app.language, app.alphabet_size);
+    // Each row's label, padded to its value, its value and the verb of its
+    // Left/Right hint, in `screens::settings` row order.
+    let rows: [(&str, String, &str); SETTINGS_COUNT] = [
+        (
+            "Target WPM         ",
+            app.target_wpm().to_string(),
+            "adjust",
         ),
-    ]));
-
-    // Fragment Length
-    let frag_style = if app.settings_selection == 2 {
-        Style::default()
-            .fg(Color::White)
-            .add_modifier(Modifier::BOLD)
-    } else {
-        Style::default().fg(Color::DarkGray)
-    };
-    let frag_marker = if app.settings_selection == 2 {
-        "> "
-    } else {
-        "  "
-    };
-    lines.push(Line::from(vec![
-        Span::styled(format!("{}Fragment Length     ", frag_marker), frag_style),
-        Span::styled(format!("[  {}  ]", app.fragment_length), frag_style),
-        Span::styled(
-            "     Left/Right to adjust",
-            Style::default().fg(Color::DarkGray),
+        ("Error Mode         ", mode_label.to_string(), "toggle"),
+        (
+            "Fragment Length     ",
+            app.fragment_length.to_string(),
+            "adjust",
         ),
-    ]));
-
-    // Alphabet Size (extra letters force-included beyond the 6 starters)
-    let alpha_style = if app.settings_selection == 3 {
-        Style::default()
-            .fg(Color::White)
-            .add_modifier(Modifier::BOLD)
-    } else {
-        Style::default().fg(Color::DarkGray)
-    };
-    let alpha_marker = if app.settings_selection == 3 {
-        "> "
-    } else {
-        "  "
-    };
-    let extra = crate::engine::scheduler::forced_extra_letters(app.language, app.alphabet_size);
-    lines.push(Line::from(vec![
-        Span::styled(format!("{}Alphabet size       ", alpha_marker), alpha_style),
-        Span::styled(format!("[  +{extra} letters  ]"), alpha_style),
-        Span::styled(
-            "     Left/Right to adjust",
-            Style::default().fg(Color::DarkGray),
+        // Extra letters force-included beyond the 6 starters
+        (
+            "Alphabet size       ",
+            format!("+{extra} letters"),
+            "adjust",
         ),
-    ]));
-
-    // Focus letter (manual pin overriding the scheduler's auto pick)
-    let focus_style = if app.settings_selection == 4 {
-        Style::default()
-            .fg(Color::White)
-            .add_modifier(Modifier::BOLD)
-    } else {
-        Style::default().fg(Color::DarkGray)
-    };
-    let focus_marker = if app.settings_selection == 4 {
-        "> "
-    } else {
-        "  "
-    };
-    lines.push(Line::from(vec![
-        Span::styled(format!("{}Focus letter        ", focus_marker), focus_style),
-        Span::styled(format!("[  {}  ]", focus_letter_value(app)), focus_style),
-        Span::styled(
-            "     Left/Right to adjust",
-            Style::default().fg(Color::DarkGray),
+        // A manual pin overriding the scheduler's auto pick
+        ("Focus letter        ", focus_letter_value(app), "adjust"),
+        // A combination drill: a bigram reach or a word ending
+        ("Focus pattern       ", focus_pattern_value(app), "adjust"),
+        // The chance a lesson word gets a capital, or a mark
+        ("Capitals            ", chance_value(app.capitals), "adjust"),
+        (
+            "Punctuation         ",
+            chance_value(app.punctuation),
+            "adjust",
         ),
-    ]));
-
-    // Focus pattern (combination drill: a bigram reach or a word ending)
-    let pattern_style = if app.settings_selection == 5 {
-        Style::default()
-            .fg(Color::White)
-            .add_modifier(Modifier::BOLD)
-    } else {
-        Style::default().fg(Color::DarkGray)
-    };
-    let pattern_marker = if app.settings_selection == 5 {
-        "> "
-    } else {
-        "  "
-    };
-    lines.push(Line::from(vec![
-        Span::styled(
-            format!("{}Focus pattern       ", pattern_marker),
-            pattern_style,
+        (
+            "Lesson              ",
+            app.lesson_type.label().to_string(),
+            "switch",
         ),
-        Span::styled(format!("[  {}  ]", focus_pattern_value(app)), pattern_style),
-        Span::styled(
-            "     Left/Right to adjust",
-            Style::default().fg(Color::DarkGray),
+        // Each language has its own stats, loaded when switched to
+        (
+            "Language            ",
+            app.language.display_name().to_string(),
+            "switch",
         ),
-    ]));
-
-    // Capitals and punctuation (the chance a lesson word gets either)
-    for (row, label, chance) in [
-        (6, "Capitals            ", app.capitals),
-        (7, "Punctuation         ", app.punctuation),
-    ] {
-        let style = if app.settings_selection == row {
-            Style::default()
-                .fg(Color::White)
-                .add_modifier(Modifier::BOLD)
+    ];
+    for (row, (label, value, verb)) in rows.into_iter().enumerate() {
+        let selected = app.settings_selection == row;
+        // The selected row is white and bold. A row that does not shape
+        // the current lesson type's text stays dark gray even selected
+        // (bold, so the selection still shows), and stays editable.
+        let fg = if selected && row_applies(row, app.lesson_type) {
+            Color::White
         } else {
-            Style::default().fg(Color::DarkGray)
+            Color::DarkGray
         };
-        let marker = if app.settings_selection == row {
-            "> "
-        } else {
-            "  "
-        };
+        let mut style = Style::default().fg(fg);
+        if selected {
+            style = style.add_modifier(Modifier::BOLD);
+        }
+        let marker = if selected { "> " } else { "  " };
         lines.push(Line::from(vec![
             Span::styled(format!("{marker}{label}"), style),
-            Span::styled(format!("[  {}  ]", chance_value(chance)), style),
+            Span::styled(format!("[  {value}  ]"), style),
             Span::styled(
-                "     Left/Right to adjust",
+                format!("     Left/Right to {verb}"),
                 Style::default().fg(Color::DarkGray),
             ),
         ]));
     }
-
-    // Language (each one has its own stats, loaded when switched to)
-    let language_style = if app.settings_selection == LANGUAGE_ROW {
-        Style::default()
-            .fg(Color::White)
-            .add_modifier(Modifier::BOLD)
-    } else {
-        Style::default().fg(Color::DarkGray)
-    };
-    let language_marker = if app.settings_selection == LANGUAGE_ROW {
-        "> "
-    } else {
-        "  "
-    };
-    lines.push(Line::from(vec![
-        Span::styled(
-            format!("{}Language            ", language_marker),
-            language_style,
-        ),
-        Span::styled(
-            format!("[  {}  ]", app.language.display_name()),
-            language_style,
-        ),
-        Span::styled(
-            "     Left/Right to switch",
-            Style::default().fg(Color::DarkGray),
-        ),
-    ]));
 
     lines.push(Line::from(""));
     lines.push(Line::from(Span::styled(
