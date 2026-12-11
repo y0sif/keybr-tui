@@ -75,6 +75,14 @@ fn cycle_manual_pattern(app: &mut App, forward: bool) -> bool {
     true
 }
 
+/// Step a fraction row (alphabet size, capitals, punctuation) by 0.05 up
+/// (`forward`, the Right key) or down, within [0.0, 1.0]. Rounded to 2
+/// decimals so repeated steps don't drift.
+fn step_fraction(value: f64, forward: bool) -> f64 {
+    let step = if forward { 0.05 } else { -0.05 };
+    ((value + step).clamp(0.0, 1.0) * 100.0).round() / 100.0
+}
+
 /// Request a switch to the next (`forward`, the Right key) or previous
 /// practice language in `Language::ALL`, wrapping at both ends.
 ///
@@ -139,11 +147,10 @@ pub(super) fn handle_settings_key(app: &mut App, key: KeyEvent) {
                 }
                 3 => {
                     // Decrease alphabet size (one forced letter per 0.05 step).
-                    // Round to 2 decimals so repeated steps don't drift.
                     // This moves the scheduler's setting, not `active_keys`:
                     // the letters it forces are added by the next
                     // `run_scheduler_update`, which refreshes the drill list.
-                    app.alphabet_size = ((app.alphabet_size - 0.05).max(0.0) * 100.0).round() / 100.0;
+                    app.alphabet_size = step_fraction(app.alphabet_size, false);
                     app.scheduler.alphabet_size = app.alphabet_size;
                     true
                 }
@@ -155,6 +162,17 @@ pub(super) fn handle_settings_key(app: &mut App, key: KeyEvent) {
                 5 => {
                     // Step focus pattern backward (Off wraps to the last drill).
                     cycle_manual_pattern(app, false)
+                }
+                6 => {
+                    // Decrease capitals. Like punctuation, it reaches the
+                    // generator at the next `start_next_lesson`.
+                    app.capitals = step_fraction(app.capitals, false);
+                    true
+                }
+                7 => {
+                    // Decrease punctuation.
+                    app.punctuation = step_fraction(app.punctuation, false);
+                    true
                 }
                 LANGUAGE_ROW => {
                     // Request the previous language (the first wraps to the
@@ -195,7 +213,7 @@ pub(super) fn handle_settings_key(app: &mut App, key: KeyEvent) {
                     // Increase alphabet size (one forced letter per 0.05 step).
                     // See the Left arm: `active_keys` moves at the next
                     // `run_scheduler_update`, not here.
-                    app.alphabet_size = ((app.alphabet_size + 0.05).min(1.0) * 100.0).round() / 100.0;
+                    app.alphabet_size = step_fraction(app.alphabet_size, true);
                     app.scheduler.alphabet_size = app.alphabet_size;
                     true
                 }
@@ -207,6 +225,16 @@ pub(super) fn handle_settings_key(app: &mut App, key: KeyEvent) {
                 5 => {
                     // Step focus pattern forward (the last drill wraps to Off).
                     cycle_manual_pattern(app, true)
+                }
+                6 => {
+                    // Increase capitals.
+                    app.capitals = step_fraction(app.capitals, true);
+                    true
+                }
+                7 => {
+                    // Increase punctuation.
+                    app.punctuation = step_fraction(app.punctuation, true);
+                    true
                 }
                 LANGUAGE_ROW => {
                     // Request the next language (the last wraps to the
@@ -283,36 +311,40 @@ mod tests {
     }
 
     #[test]
-    fn settings_adjusts_alphabet_size() {
-        let mut app = App::new();
-        app.screen = AppScreen::Settings;
-        app.settings_selection = 3;
-        assert_eq!(app.alphabet_size, 0.0);
-
-        // One step right: +0.05, mirrored onto the scheduler.
-        update(&mut app, AppEvent::Key(make_key(KeyCode::Right)));
-        assert_eq!(app.alphabet_size, 0.05);
-        assert_eq!(app.scheduler.alphabet_size, 0.05);
-
-        // Back left to the floor — and never below 0.0.
-        update(&mut app, AppEvent::Key(make_key(KeyCode::Left)));
-        assert_eq!(app.alphabet_size, 0.0);
-        update(&mut app, AppEvent::Key(make_key(KeyCode::Left)));
-        assert_eq!(app.alphabet_size, 0.0);
-        assert_eq!(app.scheduler.alphabet_size, 0.0);
-
-        // Saturates at 1.0 (20 steps from 0.0, then a few more).
-        for _ in 0..25 {
-            update(&mut app, AppEvent::Key(make_key(KeyCode::Right)));
+    fn settings_adjusts_the_fraction_rows() {
+        // Each row steps its own value by 0.05 within [0.0, 1.0] and
+        // leaves the others at 0.0. Alphabet size is mirrored onto the
+        // scheduler.
+        type Field = fn(&App) -> f64;
+        let rows: [(&str, usize, Field); 3] = [
+            ("alphabet size", 3, |app| app.alphabet_size),
+            ("capitals", 6, |app| app.capitals),
+            ("punctuation", 7, |app| app.punctuation),
+        ];
+        for (name, row, value) in rows {
+            let mut app = App::new();
+            app.screen = AppScreen::Settings;
+            app.settings_selection = row;
+            let mut press = |code: KeyCode, times: usize, expected: f64, step: &str| {
+                for _ in 0..times {
+                    update(&mut app, AppEvent::Key(make_key(code)));
+                }
+                assert_eq!(value(&app), expected, "{name}: {step}");
+                let total = app.alphabet_size + app.capitals + app.punctuation;
+                assert_eq!(total, expected, "{name}: {step}: other rows");
+                assert_eq!(
+                    app.scheduler.alphabet_size, app.alphabet_size,
+                    "{name}: {step}: scheduler"
+                );
+                assert!(app.pending_config_save, "{name}: {step}: save");
+            };
+            press(KeyCode::Right, 1, 0.05, "one step right");
+            press(KeyCode::Left, 1, 0.0, "back left");
+            press(KeyCode::Left, 1, 0.0, "never below 0.0");
+            // 20 steps from 0.0 reach 1.0, then a few more.
+            press(KeyCode::Right, 25, 1.0, "saturates at 1.0");
+            press(KeyCode::Left, 25, 0.0, "back down without drift");
         }
-        assert_eq!(app.alphabet_size, 1.0);
-        assert_eq!(app.scheduler.alphabet_size, 1.0);
-
-        // And back down to the floor without drift.
-        for _ in 0..25 {
-            update(&mut app, AppEvent::Key(make_key(KeyCode::Left)));
-        }
-        assert_eq!(app.alphabet_size, 0.0);
     }
 
     #[test]

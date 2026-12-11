@@ -87,7 +87,7 @@ pub fn apply_agent_input(app: &mut App, input: AgentInput) -> Applied {
 /// * **Control characters are skipped, not lowered.** `taria_ratatui`'s
 ///   [`text_to_keys`](taria_ratatui::text_to_keys) maps `'\n'` to Enter and
 ///   `'\t'` to Tab, which is right for a text field and wrong here: Tab is
-///   this screen's error-mode toggle. A lesson holds letters and spaces, so
+///   this screen's error-mode toggle. A lesson holds no control characters, so
 ///   a control character in the payload is a keystroke this surface does not
 ///   score, and skipping it is what a human's Enter does mid-lesson.
 /// * **One call types at most one lesson.** Finishing a lesson immediately

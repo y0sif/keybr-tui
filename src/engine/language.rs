@@ -69,7 +69,30 @@ struct LanguageSpec {
     upper_overrides: &'static [(char, &'static str)],
     /// Lowercase forms that differ from Rust's locale-free `to_lowercase`.
     lower_overrides: &'static [(char, char)],
+    /// Capitals that differ from Rust's locale-free `to_uppercase` when a
+    /// lesson capitalises a word (see `Language::capital_case`).
+    capital_overrides: &'static [(char, char)],
+    /// Marks of `PUNCTUATORS` the language's default keybr.com layout
+    /// cannot type. keybr.com adds only the marks the layout has to a
+    /// lesson; keybr-tui has no layouts to ask, so this mirrors each
+    /// language's default one.
+    missing_punctuators: &'static [char],
 }
+
+/// keybr.com's `Letter.punctuators` (packages/keybr-phonetic-model/lib/letter.ts
+/// at commit 05a37bc): the marks a lesson can add to a word, in its order,
+/// with its weights.
+const PUNCTUATORS: [(char, f64); 9] = [
+    (',', 9.0),
+    ('.', 8.0),
+    ('!', 2.0),
+    ('?', 2.0),
+    (';', 1.0),
+    (':', 1.0),
+    ('\'', 1.0),
+    ('"', 1.0),
+    ('-', 1.0),
+];
 
 /// One row per language, in `Language::ALL` order, so `Language as usize`
 /// indexes it.
@@ -83,6 +106,8 @@ static SPECS: [LanguageSpec; Language::ALL.len()] = [
         focus_patterns: FOCUS_PATTERNS,
         upper_overrides: &[],
         lower_overrides: &[],
+        capital_overrides: &[],
+        missing_punctuators: &[],
     },
     LanguageSpec {
         code: "en-gb",
@@ -94,6 +119,8 @@ static SPECS: [LanguageSpec; Language::ALL.len()] = [
         focus_patterns: FOCUS_PATTERNS,
         upper_overrides: &[],
         lower_overrides: &[],
+        capital_overrides: &[],
+        missing_punctuators: &[],
     },
     LanguageSpec {
         code: "be",
@@ -104,6 +131,8 @@ static SPECS: [LanguageSpec; Language::ALL.len()] = [
         focus_patterns: &[],
         upper_overrides: &[],
         lower_overrides: &[],
+        capital_overrides: &[],
+        missing_punctuators: &[],
     },
     LanguageSpec {
         code: "cs",
@@ -114,6 +143,8 @@ static SPECS: [LanguageSpec; Language::ALL.len()] = [
         focus_patterns: &[],
         upper_overrides: &[],
         lower_overrides: &[],
+        capital_overrides: &[],
+        missing_punctuators: &[],
     },
     LanguageSpec {
         code: "da",
@@ -124,6 +155,8 @@ static SPECS: [LanguageSpec; Language::ALL.len()] = [
         focus_patterns: &[],
         upper_overrides: &[],
         lower_overrides: &[],
+        capital_overrides: &[],
+        missing_punctuators: &[],
     },
     LanguageSpec {
         code: "de",
@@ -135,6 +168,8 @@ static SPECS: [LanguageSpec; Language::ALL.len()] = [
         // keybr.com shows the capital Eszett; Rust would give "SS".
         upper_overrides: &[('ß', "ẞ")],
         lower_overrides: &[],
+        capital_overrides: &[],
+        missing_punctuators: &[],
     },
     LanguageSpec {
         code: "el",
@@ -150,6 +185,8 @@ static SPECS: [LanguageSpec; Language::ALL.len()] = [
         // as itself.
         upper_overrides: &[('ς', "ς")],
         lower_overrides: &[],
+        capital_overrides: &[],
+        missing_punctuators: &[],
     },
     LanguageSpec {
         code: "es",
@@ -160,6 +197,8 @@ static SPECS: [LanguageSpec; Language::ALL.len()] = [
         focus_patterns: &[],
         upper_overrides: &[],
         lower_overrides: &[],
+        capital_overrides: &[],
+        missing_punctuators: &[],
     },
     LanguageSpec {
         code: "et",
@@ -170,6 +209,8 @@ static SPECS: [LanguageSpec; Language::ALL.len()] = [
         focus_patterns: &[],
         upper_overrides: &[],
         lower_overrides: &[],
+        capital_overrides: &[],
+        missing_punctuators: &[],
     },
     LanguageSpec {
         code: "fi",
@@ -180,6 +221,8 @@ static SPECS: [LanguageSpec; Language::ALL.len()] = [
         focus_patterns: &[],
         upper_overrides: &[],
         lower_overrides: &[],
+        capital_overrides: &[],
+        missing_punctuators: &[],
     },
     LanguageSpec {
         code: "fr",
@@ -190,6 +233,8 @@ static SPECS: [LanguageSpec; Language::ALL.len()] = [
         focus_patterns: &[],
         upper_overrides: &[],
         lower_overrides: &[],
+        capital_overrides: &[],
+        missing_punctuators: &[],
     },
     LanguageSpec {
         code: "hr",
@@ -200,6 +245,8 @@ static SPECS: [LanguageSpec; Language::ALL.len()] = [
         focus_patterns: &[],
         upper_overrides: &[],
         lower_overrides: &[],
+        capital_overrides: &[],
+        missing_punctuators: &[],
     },
     LanguageSpec {
         code: "hu",
@@ -210,6 +257,8 @@ static SPECS: [LanguageSpec; Language::ALL.len()] = [
         focus_patterns: &[],
         upper_overrides: &[],
         lower_overrides: &[],
+        capital_overrides: &[],
+        missing_punctuators: &[],
     },
     LanguageSpec {
         code: "hy",
@@ -224,6 +273,8 @@ static SPECS: [LanguageSpec; Language::ALL.len()] = [
         // lowercases back to it, so a pin on it is written as `և`.
         upper_overrides: &[('և', "ԵՎ")],
         lower_overrides: &[],
+        capital_overrides: &[],
+        missing_punctuators: &[],
     },
     LanguageSpec {
         code: "it",
@@ -234,6 +285,8 @@ static SPECS: [LanguageSpec; Language::ALL.len()] = [
         focus_patterns: &[],
         upper_overrides: &[],
         lower_overrides: &[],
+        capital_overrides: &[],
+        missing_punctuators: &[],
     },
     LanguageSpec {
         code: "lt",
@@ -244,6 +297,8 @@ static SPECS: [LanguageSpec; Language::ALL.len()] = [
         focus_patterns: &[],
         upper_overrides: &[],
         lower_overrides: &[],
+        capital_overrides: &[],
+        missing_punctuators: &[],
     },
     LanguageSpec {
         code: "lv",
@@ -254,6 +309,9 @@ static SPECS: [LanguageSpec; Language::ALL.len()] = [
         focus_patterns: &[],
         upper_overrides: &[],
         lower_overrides: &[],
+        capital_overrides: &[],
+        // Its keybr.com layout (`lv-lv`) has no `'`.
+        missing_punctuators: &['\''],
     },
     LanguageSpec {
         code: "nb",
@@ -270,6 +328,8 @@ static SPECS: [LanguageSpec; Language::ALL.len()] = [
         focus_patterns: &[],
         upper_overrides: &[],
         lower_overrides: &[],
+        capital_overrides: &[],
+        missing_punctuators: &[],
     },
     LanguageSpec {
         code: "nl",
@@ -280,6 +340,8 @@ static SPECS: [LanguageSpec; Language::ALL.len()] = [
         focus_patterns: &[],
         upper_overrides: &[],
         lower_overrides: &[],
+        capital_overrides: &[],
+        missing_punctuators: &[],
     },
     LanguageSpec {
         code: "pl",
@@ -290,6 +352,8 @@ static SPECS: [LanguageSpec; Language::ALL.len()] = [
         focus_patterns: &[],
         upper_overrides: &[],
         lower_overrides: &[],
+        capital_overrides: &[],
+        missing_punctuators: &[],
     },
     LanguageSpec {
         code: "pt",
@@ -300,6 +364,8 @@ static SPECS: [LanguageSpec; Language::ALL.len()] = [
         focus_patterns: &[],
         upper_overrides: &[],
         lower_overrides: &[],
+        capital_overrides: &[],
+        missing_punctuators: &[],
     },
     LanguageSpec {
         code: "ro",
@@ -310,6 +376,8 @@ static SPECS: [LanguageSpec; Language::ALL.len()] = [
         focus_patterns: &[],
         upper_overrides: &[],
         lower_overrides: &[],
+        capital_overrides: &[],
+        missing_punctuators: &[],
     },
     LanguageSpec {
         code: "ru",
@@ -320,6 +388,9 @@ static SPECS: [LanguageSpec; Language::ALL.len()] = [
         focus_patterns: &[],
         upper_overrides: &[],
         lower_overrides: &[],
+        capital_overrides: &[],
+        // Its keybr.com layout (`ru-ru`) has no `'`.
+        missing_punctuators: &['\''],
     },
     LanguageSpec {
         code: "sl",
@@ -330,6 +401,8 @@ static SPECS: [LanguageSpec; Language::ALL.len()] = [
         focus_patterns: &[],
         upper_overrides: &[],
         lower_overrides: &[],
+        capital_overrides: &[],
+        missing_punctuators: &[],
     },
     LanguageSpec {
         code: "sv",
@@ -340,6 +413,8 @@ static SPECS: [LanguageSpec; Language::ALL.len()] = [
         focus_patterns: &[],
         upper_overrides: &[],
         lower_overrides: &[],
+        capital_overrides: &[],
+        missing_punctuators: &[],
     },
     LanguageSpec {
         code: "tr",
@@ -352,6 +427,8 @@ static SPECS: [LanguageSpec; Language::ALL.len()] = [
         // `İ` and `I` must become `ı`; Rust would merge them.
         upper_overrides: &[('i', "İ")],
         lower_overrides: &[('I', 'ı'), ('İ', 'i')],
+        capital_overrides: &[('i', 'İ')],
+        missing_punctuators: &[],
     },
     LanguageSpec {
         code: "uk",
@@ -362,6 +439,9 @@ static SPECS: [LanguageSpec; Language::ALL.len()] = [
         focus_patterns: &[],
         upper_overrides: &[],
         lower_overrides: &[],
+        capital_overrides: &[],
+        // Its keybr.com layout (`uk-ua`) has no `'`.
+        missing_punctuators: &['\''],
     },
 ];
 
@@ -540,6 +620,45 @@ impl Language {
             Some(&(_, lower)) => lower,
             None => c.to_lowercase().next().unwrap_or(c),
         }
+    }
+
+    /// `word` with a capital first letter, as keybr.com's
+    /// `Language.capitalCase` (packages/keybr-keyboard/lib/language.ts)
+    /// writes a lesson word: the first letter upper-cased with the
+    /// language's own rules (Turkish `i` is `İ`), else Rust's locale-free
+    /// uppercase, which may give two letters (German `ß` is `SS`, Armenian
+    /// `և` is `ԵՒ`). Unlike `upper`, no tile forms (`ẞ`, `ԵՎ`). The rest
+    /// is kept as it is: lesson words are lowercase already.
+    ///
+    /// One deliberate difference: Greek keeps its accent (`άλφα` is
+    /// `Άλφα`). keybr.com's browser casing drops it (`Αλφα`), which is not
+    /// how Greek is spelled.
+    pub fn capital_case(self, word: &str) -> String {
+        let mut rest = word.chars();
+        let Some(first) = rest.next() else {
+            return String::new();
+        };
+        let mut capital = match self
+            .spec()
+            .capital_overrides
+            .iter()
+            .find(|&&(from, _)| from == first)
+        {
+            Some(&(_, capital)) => capital.to_string(),
+            None => first.to_uppercase().collect(),
+        };
+        capital.push_str(rest.as_str());
+        capital
+    }
+
+    /// The marks a lesson can add to a word, with their weights:
+    /// `PUNCTUATORS`, less those the language's default keybr.com layout
+    /// cannot type.
+    pub fn punctuators(self) -> impl Iterator<Item = (char, f64)> + Clone {
+        let missing = self.spec().missing_punctuators;
+        PUNCTUATORS
+            .into_iter()
+            .filter(move |(mark, _)| !missing.contains(mark))
     }
 
     /// File name of this language's stats file. English keeps the original
@@ -829,6 +948,20 @@ mod tests {
         // A pin stays one character: `և` itself, and `Ե` is `ե`.
         assert_eq!(hy.lower('և'), 'և');
         assert_eq!(hy.lower('Ե'), 'ե');
+    }
+
+    #[test]
+    fn capital_case_capitalises_the_first_letter_as_keybr_does() {
+        // keybr.com's `Language.capitalCase`, Greek aside: it keeps its
+        // accent. Armenian `և` gets keybr.com's capitals, not its tile.
+        for (lang, word, capital) in [
+            (Language::Turkish, "istanbul", "İstanbul"),
+            (Language::English, "istanbul", "Istanbul"),
+            (Language::Greek, "άλφα", "Άλφα"),
+            (Language::Armenian, "ևս", "ԵՒս"),
+        ] {
+            assert_eq!(lang.capital_case(word), capital, "{} {word}", lang.code());
+        }
     }
 
     /// Every heatmap tile has a label of its own: one character a cell

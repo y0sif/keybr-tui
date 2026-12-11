@@ -53,7 +53,7 @@ keybr-tui keeps a per-key model of your speed and accuracy and uses it to decide
 1. **Start small.** You begin with six letters, not the whole keyboard.
 2. **Earn the rest.** A new letter unlocks once every letter you have reaches your target speed.
 3. **Drill the weak spot.** Your slowest letter becomes the focus key and appears in every word. You can pin a letter yourself, or in English a combination drill such as `cr` or `-tion`, in [Settings](docs/configuration.md#settings-screen).
-4. **Practice real words.** Lessons use real words of your language that fit your letters, with pronounceable pseudo-words from keybr.com's phonetic model filling in when too few fit.
+4. **Practice real words.** Lessons use real words of your language that fit your letters, with pronounceable pseudo-words from keybr.com's phonetic model filling in when too few fit. [Settings](docs/configuration.md#settings-screen) can add capitals and punctuation.
 5. **Learn from each lesson.** When a lesson ends, each key's average time in it updates that key's smoothed speed, the same calculation keybr.com runs.
 
 ## Features

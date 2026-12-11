@@ -1004,6 +1004,8 @@ fn golden_config_toml_full() {
         alphabet_size: 0.25,
         focus_letter: Some('ş'),
         focus_pattern: Some("-ing".to_string()),
+        capitals: 0.3,
+        punctuation: 0.15,
         language: "tr".to_string(),
     };
     check("CONFIG_TOML_FULL", &config_toml(&config), CONFIG_TOML_FULL);
@@ -1741,6 +1743,8 @@ const CONFIG_TOML_FULL: &[&str] = &[
     "alphabet_size = 0.25",
     "focus_letter = \"ş\"",
     "focus_pattern = \"-ing\"",
+    "capitals = 0.3",
+    "punctuation = 0.15",
     "language = \"tr\"",
     "",
 ];

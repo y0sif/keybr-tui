@@ -135,10 +135,8 @@ impl App {
     /// Called when the user dismisses the lesson summary (any key).
     /// Generates new text and returns to the typing screen.
     pub fn start_next_lesson(&mut self) {
-        // Propagate the current natural-words preference into the
-        // generator before regenerating, so config changes take effect
-        // at the next lesson boundary.
-        self.generator.set_natural_words(self.natural_words);
+        // Settings changes take effect at the next lesson boundary.
+        self.apply_text_settings();
         let filter = LetterFilter::new(&self.scheduler.active_keys, self.effective_focus());
         self.generated_text = self
             .generator
@@ -154,6 +152,14 @@ impl App {
         self.lesson_positions = 0;
         self.lesson_errors = 0;
         self.screen = AppScreen::Typing;
+    }
+
+    /// Hand the settings that shape lesson text (natural words, capitals,
+    /// punctuation) to the generator.
+    pub(super) fn apply_text_settings(&mut self) {
+        self.generator.set_natural_words(self.natural_words);
+        self.generator.set_capitals(self.capitals);
+        self.generator.set_punctuation(self.punctuation);
     }
 }
 
@@ -200,15 +206,20 @@ mod tests {
     }
 
     #[test]
-    fn pinned_letter_appears_in_every_generated_word() {
+    fn pinned_letter_capitals_and_marks_reach_every_generated_word() {
         let mut app = App::new();
         app.manual_focus = Some(FocusRule::Key('r'));
+        app.capitals = 1.0;
+        app.punctuation = 1.0;
         app.start_next_lesson();
         assert!(!app.generated_text.is_empty());
         for word in app.generated_text.split_whitespace() {
+            let first = word.chars().find(|c| c.is_alphabetic());
             assert!(
-                word.contains('r'),
-                "pinned 'r' missing from word '{}' in: {}",
+                word.to_lowercase().contains('r')
+                    && first.is_some_and(char::is_uppercase)
+                    && word.chars().any(|c| c.is_ascii_punctuation()),
+                "pinned 'r', capital or mark missing from word '{}' in: {}",
                 word,
                 app.generated_text
             );

@@ -80,6 +80,12 @@ pub(super) fn handle_typed_char(app: &mut App, typed: char) {
         .map(|t| t.elapsed().as_millis() as u64)
         .unwrap_or(0);
 
+    // Only the practice language's letters get per-key stats, as keybr.com
+    // keeps stats for the lesson's letters alone: a capital or a mark never
+    // counts toward a lowercase letter. Every non-space character still
+    // counts toward the lesson's speed and accuracy.
+    let has_stats = app.language.is_letter(target);
+
     if typed == target {
         let pos = app.cursor_pos;
 
@@ -90,7 +96,7 @@ pub(super) fn handle_typed_char(app: &mut App, typed: char) {
         }
 
         if target != ' ' {
-            if app.first_attempt_correct.contains(&pos) {
+            if has_stats && app.first_attempt_correct.contains(&pos) {
                 let stats = app.per_key_stats.entry(target).or_default();
                 if (MIN_SAMPLE_MS..=MAX_SAMPLE_MS).contains(&reaction_ms) {
                     stats.record_hit(reaction_ms);
@@ -115,8 +121,9 @@ pub(super) fn handle_typed_char(app: &mut App, typed: char) {
         let pos = app.cursor_pos;
 
         if target != ' ' {
-            let stats = app.per_key_stats.entry(target).or_default();
-            stats.record_error();
+            if has_stats {
+                app.per_key_stats.entry(target).or_default().record_error();
+            }
             if !app.error_positions.contains(&pos) {
                 app.lesson_positions += 1;
                 app.lesson_errors += 1;
@@ -313,66 +320,56 @@ mod tests {
         assert!(app.pending_stats_save);
     }
 
-    // --- Reaction-time samples: only hits inside 40..=12000 ms count ---
-
-    /// Press `a`, the first target of a lesson already under way, `ms`
-    /// after it became the target. The clock only moves forward between
-    /// here and the press, so the measured time is `ms` or a little more.
-    fn hit_a_after(ms: u64) -> App {
-        let mut app = make_test_app("ab");
-        app.key_target_start = Some(
-            Instant::now()
-                .checked_sub(Duration::from_millis(ms))
-                .expect("the monotonic clock has run this long"),
-        );
-        update(&mut app, AppEvent::Key(make_key(KeyCode::Char('a'))));
-        // Timed or not, the hit is a first-try position of the lesson.
-        assert_eq!(app.cursor_pos, 1);
-        assert!(app.first_attempt_correct.contains(&0));
-        assert_eq!(app.lesson_positions, 1);
-        assert_eq!(app.lesson_errors, 0);
-        app
-    }
-
+    /// What one keystroke on the first target of a lesson under way writes
+    /// to that key's stats. Only a letter of the practice language has
+    /// stats, and only a hit inside 40..=12000 ms is a time sample; every
+    /// non-space target counts toward the lesson's positions and errors.
     #[test]
-    fn a_hit_after_100ms_records_a_time_sample() {
-        let app = hit_a_after(100);
-        let stats = &app.per_key_stats[&'a'];
-        assert_eq!(stats.attempts, 1);
-        assert_eq!(stats.errors, 0);
-        assert_eq!(stats.reaction_times_ms.len(), 1);
-        assert!(stats.reaction_times_ms[0] >= 100);
-    }
+    fn a_keystroke_records_key_stats_for_letters_only() {
+        // (row, target, typed, ms after the target appeared, the target's
+        // stats as (attempts, errors, samples), or None for no entry).
+        // The clock only moves forward between setup and the press, so
+        // the measured time is the ms given or a little more.
+        let rows = [
+            ("hit after 100 ms", 'a', 'a', 100, Some((1, 0, 1))),
+            // Outside the window not even an attempt is counted:
+            // `record_hit` is what counts it.
+            ("hit after 20 s", 'a', 'a', 20_000, Some((0, 0, 0))),
+            // The floor is inclusive, and the measured time can only come
+            // out at 40 ms or above, however slow the test machine is.
+            ("hit at the 40 ms floor", 'a', 'a', 40, Some((1, 0, 1))),
+            // The cap itself (exactly 12000 ms) cannot be pinned: the
+            // press is measured a moment later, so it can read 12001. One
+            // past it reads 12001 or more and is always rejected.
+            ("hit past the cap", 'a', 'a', 12_001, Some((0, 0, 0))),
+            ("miss", 'a', 'x', 100, Some((1, 1, 0))),
+            ("hit on a capital", 'A', 'A', 100, None),
+            ("miss on a capital", 'A', 'a', 100, None),
+            ("hit on a mark", ',', ',', 100, None),
+            ("miss on a mark", ',', 'x', 100, None),
+        ];
+        for (row, target, typed, ms, stats) in rows {
+            let mut app = make_test_app(&format!("{target}b"));
+            app.key_target_start = Some(
+                Instant::now()
+                    .checked_sub(Duration::from_millis(ms))
+                    .expect("the monotonic clock has run this long"),
+            );
+            update(&mut app, AppEvent::Key(make_key(KeyCode::Char(typed))));
 
-    /// A hit outside the window records nothing for the key, not even an
-    /// attempt: `record_hit` is what counts the attempt.
-    #[test]
-    fn a_hit_after_20s_records_no_sample() {
-        let app = hit_a_after(20_000);
-        let stats = &app.per_key_stats[&'a'];
-        assert_eq!(stats.attempts, 0);
-        assert_eq!(stats.errors, 0);
-        assert!(stats.reaction_times_ms.is_empty());
-    }
-
-    /// The floor is inclusive. The measured time can only come out at 40
-    /// ms or above, so this holds however slow the test machine is.
-    #[test]
-    fn a_hit_at_the_40ms_floor_records_a_sample() {
-        let app = hit_a_after(40);
-        let stats = &app.per_key_stats[&'a'];
-        assert_eq!(stats.attempts, 1);
-        assert_eq!(stats.reaction_times_ms.len(), 1);
-    }
-
-    /// The cap itself (exactly 12000 ms) cannot be pinned: the press is
-    /// measured a moment after the start is set, so it can read 12001.
-    /// One past the cap reads 12001 or more and is always rejected.
-    #[test]
-    fn a_hit_just_past_the_12s_cap_records_no_sample() {
-        let app = hit_a_after(12_001);
-        let stats = &app.per_key_stats[&'a'];
-        assert_eq!(stats.attempts, 0);
-        assert!(stats.reaction_times_ms.is_empty());
+            let hit = typed == target;
+            assert_eq!(app.cursor_pos, 1, "{row}: cursor");
+            assert_eq!(app.first_attempt_correct.contains(&0), hit, "{row}");
+            assert_eq!(app.lesson_positions, 1, "{row}: positions");
+            assert_eq!(app.lesson_errors, u32::from(!hit), "{row}: errors");
+            let key = app.per_key_stats.get(&target);
+            let written = key.map(|s| (s.attempts, s.errors, s.reaction_times_ms.len()));
+            assert_eq!(written, stats, "{row}: stats");
+            if let Some(&sample) = key.and_then(|s| s.reaction_times_ms.first()) {
+                assert!(sample >= ms, "{row}: sample {sample} ms");
+            }
+            let entries = usize::from(stats.is_some());
+            assert_eq!(app.per_key_stats.len(), entries, "{row}: other keys");
+        }
     }
 }

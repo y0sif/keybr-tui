@@ -23,6 +23,8 @@ impl App {
         self.daily_goal_minutes = config.daily_goal_minutes;
         self.alphabet_size = config.alphabet_size;
         self.scheduler.alphabet_size = config.alphabet_size;
+        self.capitals = config.capitals;
+        self.punctuation = config.punctuation;
         // Re-run the scheduler now that the configured alphabet_size is in
         // place: the constructor ran it with the default (0.0), so letters
         // force-unlocked by alphabet_size are not yet in `active_keys`. This
@@ -33,7 +35,7 @@ impl App {
         // validated against.
         self.run_scheduler_update();
         self.set_manual_focus_from_config(config.focus_pattern.as_deref(), config.focus_letter);
-        self.generator.set_natural_words(self.natural_words);
+        self.apply_text_settings();
     }
 
     /// Queue any saves requested by `update` on `saver`, clearing the
@@ -230,6 +232,8 @@ impl App {
             alphabet_size: self.alphabet_size,
             focus_letter,
             focus_pattern,
+            capitals: self.capitals,
+            punctuation: self.punctuation,
             language: self.language.code().to_string(),
         }
     }
@@ -395,6 +399,8 @@ mod tests {
         en.daily_goal_minutes = 45;
         en.alphabet_size = 0.25;
         en.scheduler.alphabet_size = 0.25;
+        en.capitals = 0.3;
+        en.punctuation = 0.15;
 
         let de = en.switched_to(Language::German, None);
         assert_eq!(de.target_wpm(), 50);
@@ -405,6 +411,8 @@ mod tests {
         assert_eq!(de.daily_goal_minutes, 45);
         assert_eq!(de.alphabet_size, 0.25);
         assert_eq!(de.scheduler.alphabet_size, 0.25);
+        assert_eq!(de.capitals, 0.3);
+        assert_eq!(de.punctuation, 0.15);
         // Applied, not only stored: German's forced letters are unlocked
         // and the drill list follows them (the debug_assert in
         // `available_patterns` checks that).

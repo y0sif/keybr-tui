@@ -17,7 +17,7 @@ use taria_ratatui::taria::{Action, Node, Role};
 
 use crate::app::{App, AppScreen, ErrorMode};
 use crate::components::progress::tier_for;
-use crate::components::settings::{focus_letter_value, focus_pattern_value};
+use crate::components::settings::{chance_value, focus_letter_value, focus_pattern_value};
 use crate::engine::scheduler::forced_extra_letters;
 use crate::screens::menu::MENU_ITEMS;
 use crate::screens::settings::SETTINGS_COUNT;
@@ -44,6 +44,8 @@ pub const SETTING_SLUGS: [&str; SETTINGS_COUNT] = [
     "alphabet-size",
     "focus-letter",
     "focus-pattern",
+    "capitals",
+    "punctuation",
     "language",
 ];
 
@@ -254,6 +256,8 @@ fn settings_nodes(app: &App) -> Vec<Node> {
         ),
         ("Focus letter", focus_letter_value(app)),
         ("Focus pattern", focus_pattern_value(app)),
+        ("Capitals", chance_value(app.capitals)),
+        ("Punctuation", chance_value(app.punctuation)),
         ("Language", app.language.display_name().to_string()),
     ];
     let children = rows.into_iter().enumerate().map(|(i, (label, value))| {
@@ -447,6 +451,8 @@ mod tests {
     fn settings_rows_reflect_current_values() {
         let mut app = App::new();
         app.screen = AppScreen::Settings;
+        app.capitals = 0.25;
+        app.punctuation = 0.05;
         let nodes = build_nodes(&app);
         let expect = [
             ("setting-target-wpm", "35"),
@@ -458,6 +464,8 @@ mod tests {
             // instead of publishing an empty value or an "Off" that
             // implies something could be switched on.
             ("setting-focus-pattern", "None yet"),
+            ("setting-capitals", "25%"),
+            ("setting-punctuation", "5%"),
             ("setting-language", "English"),
         ];
         for (id, value) in expect {

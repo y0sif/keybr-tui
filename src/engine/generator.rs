@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+use std::collections::HashSet;
 
 use super::dictionary::Dictionary;
 use super::filter::{FocusRule, LetterFilter};
@@ -20,6 +21,14 @@ pub struct WordGenerator {
     /// (see `natural_word_pool`). When false, every word is phonetic.
     /// Combination drills read the dictionary either way.
     natural_words: bool,
+    /// Whose capitals and punctuation marks `decorate` uses.
+    language: Language,
+    /// Chance, 0.0 to 1.0, that `decorate` capitalises a word: keybr.com's
+    /// "Add capital letters".
+    capitals: f64,
+    /// Chance, 0.0 to 1.0, that `decorate` adds a punctuation mark to a
+    /// word: keybr.com's "Add punctuation characters".
+    punctuation: f64,
 }
 
 const MAX_WORD_LEN: usize = 10;
@@ -63,6 +72,9 @@ impl WordGenerator {
             table: TransitionTable::for_language(language),
             dictionary: Dictionary::for_language(language),
             natural_words: true,
+            language,
+            capitals: 0.0,
+            punctuation: 0.0,
         }
     }
 
@@ -78,6 +90,9 @@ impl WordGenerator {
             table: TransitionTable::for_language(language),
             dictionary: Dictionary::for_language(language),
             natural_words: true,
+            language,
+            capitals: 0.0,
+            punctuation: 0.0,
         }
     }
 
@@ -85,6 +100,20 @@ impl WordGenerator {
     /// generator emits purely phonetic order-4 output.
     pub fn set_natural_words(&mut self, on: bool) {
         self.natural_words = on;
+    }
+
+    /// Set the chance, 0.0 to 1.0, that a lesson word starts with a
+    /// capital letter (see `decorate`). 0.0, the default, never does.
+    pub fn set_capitals(&mut self, p: f64) {
+        debug_assert!((0.0..=1.0).contains(&p), "capitals chance {p}");
+        self.capitals = p;
+    }
+
+    /// Set the chance, 0.0 to 1.0, that a lesson word carries a
+    /// punctuation mark (see `decorate`). 0.0, the default, never does.
+    pub fn set_punctuation(&mut self, p: f64) {
+        debug_assert!((0.0..=1.0).contains(&p), "punctuation chance {p}");
+        self.punctuation = p;
     }
 
     /// Current natural-words setting.
@@ -418,34 +447,26 @@ impl WordGenerator {
     /// forever, exactly as they did before drills existed, and only a
     /// pattern focus is allowed to give up. Widening the scoping would
     /// silently change generated text for every letter-only user.
+    ///
+    /// Each word then goes through `decorate`, which may capitalise and
+    /// punctuate it. The length counts the word as decorated, marks and
+    /// both halves of a hyphenated pair included, as keybr.com does.
     pub fn generate_fragment(&mut self, filter: &LetterFilter, target_len: usize) -> String {
         let mut result = String::with_capacity(target_len * 2 + 20);
         let mut result_len = 0usize;
-        let mut seen = std::collections::HashSet::new();
-        let mut stuck_counter = 0;
         let pattern_focus = is_pattern_focus(filter);
-        let mut reject_duplicates = true;
-        let pool = (self.natural_words && !pattern_focus).then(|| self.natural_word_pool(filter));
+        let mut draws = FragmentDraws {
+            filter,
+            pool: (self.natural_words && !pattern_focus).then(|| self.natural_word_pool(filter)),
+            pattern_focus,
+            seen: HashSet::new(),
+            stuck_counter: 0,
+            reject_duplicates: true,
+        };
 
         while result_len < target_len {
-            let word = match &pool {
-                Some(pool) => pool[self.rng.next_bounded(pool.len() as u32) as usize].to_string(),
-                None => self.next_word(filter),
-            };
-
-            // Try to avoid duplicates, but don't loop forever.
-            if reject_duplicates && seen.contains(&word) {
-                stuck_counter += 1;
-                if stuck_counter > 10 {
-                    stuck_counter = 0;
-                    // A small drill pool has nothing new left to offer.
-                    reject_duplicates = !pattern_focus;
-                } else {
-                    continue;
-                }
-            }
-
-            seen.insert(word.clone());
+            let word = self.draw_word(&mut draws);
+            let word = self.decorate(word, &mut draws);
 
             if !result.is_empty() {
                 result.push(' ');
@@ -457,6 +478,92 @@ impl WordGenerator {
 
         result
     }
+
+    /// The next word of a fragment, undecorated: a uniform pick from the
+    /// pool, or `next_word` without one, drawn again while it repeats a
+    /// word already drawn for the fragment (see `generate_fragment`).
+    fn draw_word(&mut self, draws: &mut FragmentDraws<'_>) -> String {
+        loop {
+            let word = match &draws.pool {
+                Some(pool) => pool[self.rng.next_bounded(pool.len() as u32) as usize].to_string(),
+                None => self.next_word(draws.filter),
+            };
+
+            // Try to avoid duplicates, but don't loop forever.
+            if draws.reject_duplicates && draws.seen.contains(&word) {
+                draws.stuck_counter += 1;
+                if draws.stuck_counter > 10 {
+                    draws.stuck_counter = 0;
+                    // A small drill pool has nothing new left to offer.
+                    draws.reject_duplicates = !draws.pattern_focus;
+                } else {
+                    continue;
+                }
+            }
+
+            draws.seen.insert(word.clone());
+            return word;
+        }
+    }
+
+    /// Capitalise and punctuate a fragment word as keybr.com's
+    /// `mangledWords` (packages/keybr-lesson/lib/text/words.ts) does.
+    /// With chance `capitals` the word gets a capital first letter
+    /// (`Language::capital_case`). Then, with chance `punctuation`, it
+    /// gets one mark, picked by weight from `Language::punctuators`:
+    /// quotes wrap the word, `-` joins it to the next word drawn (which is
+    /// neither capitalised nor punctuated), and any other mark follows it.
+    ///
+    /// The random draws come in that order: capital, punctuation, the
+    /// mark, then the joined word's own. A chance of 0.0 draws nothing, as
+    /// keybr.com's `> 0 &&` guards do, so with both at 0.0 a seed gives
+    /// the same text as with no decoration.
+    fn decorate(&mut self, mut word: String, draws: &mut FragmentDraws<'_>) -> String {
+        if self.capitals > 0.0 && self.capitals >= self.rng.next_f64() {
+            word = self.language.capital_case(&word);
+        }
+        if self.punctuation > 0.0 && self.punctuation >= self.rng.next_f64() {
+            word = match self.pick_punctuator() {
+                quote @ ('"' | '\'') => format!("{quote}{word}{quote}"),
+                '-' => format!("{word}-{}", self.draw_word(draws)),
+                mark => format!("{word}{mark}"),
+            };
+        }
+        word
+    }
+
+    /// One of the language's punctuators, picked by weight with one draw,
+    /// as keybr.com's `weightedRandomSample`
+    /// (packages/keybr-rand/lib/sample.ts) picks: the draw scaled to the
+    /// weights' sum, then walked down the list.
+    fn pick_punctuator(&mut self) -> char {
+        let marks = self.language.punctuators();
+        let sum: f64 = marks.clone().map(|(_, weight)| weight).sum();
+        let mut r = self.rng.next_f64() * sum;
+        let mut picked = ',';
+        for (mark, weight) in marks {
+            picked = mark;
+            if r <= weight {
+                break;
+            }
+            r -= weight;
+        }
+        picked
+    }
+}
+
+/// The state of one `generate_fragment` call's word draws: the pool its
+/// words come from, if any, and its duplicate rejection.
+struct FragmentDraws<'a> {
+    filter: &'a LetterFilter,
+    /// The natural-words pool, when the fragment draws from one.
+    pool: Option<Vec<Cow<'static, str>>>,
+    pattern_focus: bool,
+    /// Every word drawn so far, undecorated.
+    seen: HashSet<String>,
+    /// Duplicates drawn since the last time the bound was hit.
+    stuck_counter: u32,
+    reject_duplicates: bool,
 }
 
 /// The degenerate word for when the phonetic model cannot finish one: the
@@ -1211,6 +1318,71 @@ mod tests {
                     lang.code()
                 );
             }
+        }
+    }
+
+    #[test]
+    fn capitals_and_punctuation_decorate_every_word() {
+        // Both chances at 1.0: every word gets a capital and one mark,
+        // placed as keybr.com's `mangledWords` places it. A `-` joins a
+        // second word that stays plain. The Russian, Ukrainian and
+        // Latvian layouts have no `'`, so those lessons never get one.
+        // The drill row draws through `next_word` rather than the pool.
+        const ALL: &str = ",.!?;:'\"-";
+        const NO_APOSTROPHE: &str = ",.!?;:\"-";
+        const TARGET: usize = 2000;
+        for (lang, focus, marks) in [
+            (Language::English, None, ALL),
+            (Language::English, Some(FocusRule::Suffix("tion")), ALL),
+            (Language::Turkish, None, ALL),
+            (Language::Greek, None, ALL),
+            (Language::Russian, None, NO_APOSTROPHE),
+            (Language::Ukrainian, None, NO_APOSTROPHE),
+            (Language::Latvian, None, NO_APOSTROPHE),
+        ] {
+            let row = format!("{} {focus:?}", lang.code());
+            let mut gen = WordGenerator::with_seed_for(42, lang);
+            gen.set_capitals(1.0);
+            gen.set_punctuation(1.0);
+            let text = gen.generate_fragment(&LetterFilter::new(lang.letters(), focus), TARGET);
+
+            let plain = |w: &str| !w.is_empty() && w.chars().all(|c| lang.is_letter(c));
+            let capitalised = |w: &str| {
+                let mut chars = w.chars();
+                chars.next().is_some_and(|first| {
+                    !lang.is_letter(first) && lang.is_letter(lang.lower(first))
+                }) && chars.all(|c| lang.is_letter(c))
+            };
+            let mut found = HashSet::new();
+            for token in text.split(' ') {
+                let first = token.chars().next().unwrap();
+                let last = token.chars().last().unwrap();
+                let (word, mark) = if matches!(first, '"' | '\'') {
+                    assert_eq!(first, last, "{row}: unclosed quote in {token:?}");
+                    (&token[1..token.len() - 1], first)
+                } else if ",.!?;:".contains(last) {
+                    (&token[..token.len() - 1], last)
+                } else {
+                    let (word, second) = token
+                        .split_once('-')
+                        .unwrap_or_else(|| panic!("{row}: no mark in {token:?}"));
+                    assert!(plain(second), "{row}: joined word in {token:?}");
+                    (word, '-')
+                };
+                assert!(capitalised(word), "{row}: word in {token:?}");
+                found.insert(mark);
+            }
+            let marks: HashSet<char> = marks.chars().collect();
+            assert_eq!(found, marks, "{row}: marks used");
+
+            // The length counts the decorated words: the line stops at the
+            // first word that reaches the target.
+            let len = text.chars().count();
+            let last = text.rsplit(' ').next().unwrap().chars().count();
+            assert!(
+                len >= TARGET && len - last - 1 < TARGET,
+                "{row}: length {len}"
+            );
         }
     }
 

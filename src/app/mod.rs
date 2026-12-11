@@ -103,6 +103,13 @@ pub struct App {
     /// confidence (keybr's `alphabetSize`, in [0.0, 1.0]). Mirrored onto
     /// `scheduler.alphabet_size` so the next scheduler update applies it.
     pub alphabet_size: f64,
+    /// Chance, 0.0 to 1.0, that a lesson word is capitalised (keybr's
+    /// "Add capital letters"). Like `punctuation`, handed to the generator
+    /// before each lesson, so a change applies from the next lesson.
+    pub capitals: f64,
+    /// Chance, 0.0 to 1.0, that a lesson word gets a punctuation mark
+    /// (keybr's "Add punctuation characters").
+    pub punctuation: f64,
     /// User-pinned focus rule (keybr's manual lesson focus, widened to
     /// cover combination drills). Overrides the scheduler's auto pick at
     /// generation time only: scheduler logic, stats recording, and unlock
@@ -312,6 +319,8 @@ impl App {
             natural_words: true,
             daily_goal_minutes: 30,
             alphabet_size: 0.0,
+            capitals: 0.0,
+            punctuation: 0.0,
             manual_focus: None,
             foreign_focus_letter: None,
             foreign_focus_pattern: None,

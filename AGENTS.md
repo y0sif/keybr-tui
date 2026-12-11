@@ -58,8 +58,8 @@ macOS and Windows. Rules:
   `SPECS` (`engine/language.rs`) and `LAYOUTS` (`engine/layout.rs`), the write-once letter cache
   `MODEL_LETTERS`, and test-only items. Add no other global.
 - Algorithm: the engine mirrors keybr.com, and its doc comments name the upstream files. Lesson
-  text comes only from keybr.com's phonetic models and word lists in `data/`: no other word
-  source, no random characters.
+  text comes only from keybr.com's phonetic models and word lists in `data/`, capitalised and
+  punctuated as keybr.com does: no other word source, no random characters.
 - Colors: only ratatui's named ANSI colors (`Color::Red`, `Color::DarkGray`, `Color::Reset`),
   never `Color::Rgb` or `Color::Indexed`. They are set only in `components/` and `ui.rs`.
 - Unix only: taria (`tree.rs`, `update/agent.rs`, the `taria-ratatui` dependency) and `libc`
