@@ -36,7 +36,7 @@ use taria_ratatui::{InputStatus, TariaLayer};
 
 use app::{App, ErrorMode};
 use config::{Config, ErrorModeSerde};
-use engine::Language;
+use engine::{Language, LessonType};
 use events::setup_event_channel;
 use import::LayoutChoice;
 use persistence::{SaveReport, SavedStats, Saver};
@@ -133,6 +133,18 @@ fn resolve_language(cli: Option<Language>, config: &Config) -> Language {
     })
 }
 
+/// Warn about a `lesson_type` in config.toml this build does not know,
+/// the way `resolve_language` warns about a language. `App::apply_config`
+/// falls back to Guided for it.
+fn warn_unknown_lesson_type(config: &Config) {
+    if LessonType::from_config(&config.lesson_type).is_none() {
+        eprintln!(
+            "Warning: unknown lesson type '{}' in config.toml. Using guided.",
+            config.lesson_type
+        );
+    }
+}
+
 /// The language code to write back to config.toml so that
 /// `keybr-tui --language tr` once is enough: `--language`'s code, unless
 /// the config already holds it (or the flag is absent).
@@ -210,6 +222,8 @@ fn main() -> color_eyre::Result<ExitCode> {
             ErrorModeSerde::ForgiveMistakes => ErrorMode::ForgiveMistakes,
         }
     };
+
+    warn_unknown_lesson_type(&config);
 
     // Load saved stats (unless --reset was used)
     let saved_stats = if cli.reset {

@@ -80,11 +80,13 @@ pub(super) fn handle_typed_char(app: &mut App, typed: char) {
         .map(|t| t.elapsed().as_millis() as u64)
         .unwrap_or(0);
 
-    // Only the practice language's letters get per-key stats, as keybr.com
-    // keeps stats for the lesson's letters alone: a capital or a mark never
-    // counts toward a lowercase letter. Every non-space character still
-    // counts toward the lesson's speed and accuracy.
-    let has_stats = app.language.is_letter(target);
+    // Only the practice language's letters and the digits get per-key
+    // stats: keybr.com records a sample by codepoint in every lesson type,
+    // and each type reads the keys it teaches (Guided the letters, Numbers
+    // the digits). A capital or a mark never counts toward a lowercase
+    // letter. Every non-space character still counts toward the lesson's
+    // speed and accuracy.
+    let has_stats = app.language.is_letter(target) || target.is_ascii_digit();
 
     if typed == target {
         let pos = app.cursor_pos;
@@ -321,11 +323,12 @@ mod tests {
     }
 
     /// What one keystroke on the first target of a lesson under way writes
-    /// to that key's stats. Only a letter of the practice language has
-    /// stats, and only a hit inside 40..=12000 ms is a time sample; every
-    /// non-space target counts toward the lesson's positions and errors.
+    /// to that key's stats. Only a letter of the practice language or a
+    /// digit has stats, and only a hit inside 40..=12000 ms is a time
+    /// sample; every non-space target counts toward the lesson's positions
+    /// and errors.
     #[test]
-    fn a_keystroke_records_key_stats_for_letters_only() {
+    fn a_keystroke_records_key_stats_for_letters_and_digits_only() {
         // (row, target, typed, ms after the target appeared, the target's
         // stats as (attempts, errors, samples), or None for no entry).
         // The clock only moves forward between setup and the press, so
@@ -343,6 +346,8 @@ mod tests {
             // past it reads 12001 or more and is always rejected.
             ("hit past the cap", 'a', 'a', 12_001, Some((0, 0, 0))),
             ("miss", 'a', 'x', 100, Some((1, 1, 0))),
+            ("hit on a digit", '7', '7', 100, Some((1, 0, 1))),
+            ("miss on a digit", '7', 'x', 100, Some((1, 1, 0))),
             ("hit on a capital", 'A', 'A', 100, None),
             ("miss on a capital", 'A', 'a', 100, None),
             ("hit on a mark", ',', ',', 100, None),

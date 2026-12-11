@@ -35,6 +35,14 @@ fn is_default_language(code: &String) -> bool {
     code == "en"
 }
 
+fn default_lesson_type() -> String {
+    "guided".to_string()
+}
+
+fn is_default_lesson_type(value: &String) -> bool {
+    value == "guided"
+}
+
 /// Deserialize a fraction key (`alphabet_size`, `capitals`,
 /// `punctuation`), clamping out-of-range values to [0.0, 1.0]. A
 /// non-finite value falls back to 0.0, the default of all three.
@@ -148,6 +156,17 @@ pub struct Config {
         skip_serializing_if = "is_default_language"
     )]
     pub language: String,
+
+    /// Lesson type, a [`LessonType`](crate::engine::LessonType) config
+    /// value: `"guided"` or `"numbers"`. Kept as the raw string, like
+    /// `language`, so a value this build does not know costs only the
+    /// lesson type (with a warning in `main`). Omitted when Guided, so
+    /// files that never set it save back byte-identical.
+    #[serde(
+        default = "default_lesson_type",
+        skip_serializing_if = "is_default_lesson_type"
+    )]
+    pub lesson_type: String,
 }
 
 impl Default for Config {
@@ -164,6 +183,7 @@ impl Default for Config {
             capitals: 0.0,
             punctuation: 0.0,
             language: default_language(),
+            lesson_type: default_lesson_type(),
         }
     }
 }
@@ -235,6 +255,7 @@ mod tests {
             capitals: 0.0,
             punctuation: 0.0,
             language: "en".to_string(),
+            lesson_type: "numbers".to_string(),
         };
         let serialized = toml::to_string_pretty(&cfg).unwrap();
         let deserialized: Config = toml::from_str(&serialized).unwrap();
@@ -246,6 +267,7 @@ mod tests {
         assert_eq!(deserialized.alphabet_size, 0.35);
         assert_eq!(deserialized.focus_letter, Some('c'));
         assert_eq!(deserialized.focus_pattern, None);
+        assert_eq!(deserialized.lesson_type, "numbers");
     }
 
     #[test]
@@ -344,15 +366,17 @@ mod tests {
     }
 
     #[test]
-    fn unrecognised_focus_pattern_value_is_a_dropped_pin() {
+    fn unrecognised_string_values_parse_and_resolve_later() {
         // An unknown *value* under a known key, which is what a retired
         // preset or a hand-edited typo looks like. Parsing must still
         // succeed and leave the rest of the config alone; the pin is
         // dropped later, when `FocusRule::from_config` fails to resolve
-        // it, not by rejecting the file.
+        // it, and the lesson type falls back to Guided the same way, not
+        // by rejecting the file.
         let toml_str = r#"
             target_wpm = 65
             focus_pattern = "banana"
+            lesson_type = "banana"
         "#;
         let cfg: Config = toml::from_str(toml_str).unwrap();
         assert_eq!(cfg.target_wpm, 65);
@@ -362,6 +386,15 @@ mod tests {
             None,
             "an unrecognised value must resolve to no pin",
         );
+        let mut app = crate::app::App::new();
+        app.apply_config(&cfg);
+        assert_eq!(app.lesson_type, crate::engine::LessonType::Guided);
+        // A known value, hand-edited, is read whatever its case.
+        app.apply_config(&Config {
+            lesson_type: " Numbers ".to_string(),
+            ..cfg
+        });
+        assert_eq!(app.lesson_type, crate::engine::LessonType::Numbers);
     }
 
     #[test]

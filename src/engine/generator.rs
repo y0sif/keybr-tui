@@ -4,6 +4,7 @@ use std::collections::HashSet;
 use super::dictionary::Dictionary;
 use super::filter::{FocusRule, LetterFilter};
 use super::language::Language;
+use super::numbers::numbers_lesson;
 use super::rng::SimpleRng;
 use super::transition::TransitionTable;
 
@@ -532,23 +533,18 @@ impl WordGenerator {
         word
     }
 
-    /// One of the language's punctuators, picked by weight with one draw,
-    /// as keybr.com's `weightedRandomSample`
-    /// (packages/keybr-rand/lib/sample.ts) picks: the draw scaled to the
-    /// weights' sum, then walked down the list.
+    /// One of the language's punctuators, picked by weight with one draw
+    /// (`SimpleRng::weighted_pick`).
     fn pick_punctuator(&mut self) -> char {
-        let marks = self.language.punctuators();
-        let sum: f64 = marks.clone().map(|(_, weight)| weight).sum();
-        let mut r = self.rng.next_f64() * sum;
-        let mut picked = ',';
-        for (mark, weight) in marks {
-            picked = mark;
-            if r <= weight {
-                break;
-            }
-            r -= weight;
-        }
-        picked
+        self.rng
+            .weighted_pick(self.language.punctuators())
+            .unwrap_or(',')
+    }
+
+    /// One Numbers lesson's text (see `numbers`), drawn from this
+    /// generator's PRNG like every other lesson.
+    pub fn generate_numbers(&mut self) -> String {
+        numbers_lesson(&mut self.rng)
     }
 }
 

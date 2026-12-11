@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
 use crate::engine::filter::FocusRule;
-use crate::engine::{Language, LetterFilter, LetterScheduler, WordGenerator};
+use crate::engine::{Language, LessonType, LetterFilter, LetterScheduler, WordGenerator};
 use crate::metrics::KeyStats;
 use crate::persistence::{today_date_string, SavedStats};
 
@@ -69,9 +69,10 @@ pub struct App {
 
     // --- Last lesson's results (shown in stats bar during next lesson) ---
     pub last_lesson: Option<LessonResult>,
-    /// Rolling in-memory history of completed lessons (capped).
-    /// Not persisted: used only to compute deltas vs running average
-    /// in the dashboard. Older entries fall off the front.
+    /// Rolling history of completed lessons of every type, oldest first,
+    /// capped per type (`persistence::cap_history`). Saved with the stats,
+    /// and used to compute deltas vs running average in the dashboard,
+    /// which reads the current type's entries (`history_of_type`).
     pub lesson_history: Vec<LessonResult>,
 
     /// Number of lessons completed in the current session.
@@ -87,6 +88,10 @@ pub struct App {
     pub generator: WordGenerator,
 
     // --- Settings (live-adjustable) ---
+    /// What the lessons practice. A change applies from the next lesson
+    /// `start_next_lesson` generates. Every type shares the language's
+    /// stats file: a lesson records stats for the keys it teaches.
+    pub lesson_type: LessonType,
     pub error_mode: ErrorMode,
     /// Target typing speed in CPM. Internally everything uses CPM.
     /// Display as WPM = CPM / 5.
@@ -259,6 +264,7 @@ impl App {
             last_lesson = saved.last_lesson.map(|r| LessonResult {
                 wpm: r.wpm,
                 accuracy: r.accuracy,
+                text_type: r.text_type,
                 newly_unlocked: None,
             });
             lesson_history = saved
@@ -267,6 +273,7 @@ impl App {
                 .map(|r| LessonResult {
                     wpm: r.wpm,
                     accuracy: r.accuracy,
+                    text_type: r.text_type,
                     newly_unlocked: None,
                 })
                 .collect();
@@ -313,6 +320,7 @@ impl App {
             language,
             scheduler,
             generator,
+            lesson_type: LessonType::Guided,
             error_mode,
             target_cpm,
             fragment_length: 100,

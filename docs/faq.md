@@ -2,7 +2,7 @@
 
 ## What is keybr-tui?
 
-keybr-tui is a terminal typing trainer built in Rust with ratatui. It ports keybr.com's adaptive algorithm, which unlocks letters as you master them and builds every lesson around your slowest key.
+keybr-tui is a terminal typing trainer built in Rust with ratatui. It ports keybr.com's adaptive algorithm, which unlocks letters as you master them and builds its lessons around your slowest key.
 
 ## How is keybr-tui different from keybr.com?
 

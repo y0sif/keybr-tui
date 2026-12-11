@@ -1,5 +1,5 @@
 //! Progress screen key handling: back to the menu, and scrolling the
-//! letter table.
+//! table of the current lesson type's keys (`App::practice_keys`).
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
@@ -13,8 +13,8 @@ use crate::screens::progress;
 pub(super) fn handle_progress_key(app: &mut App, key: KeyEvent) {
     use KeyCode::*;
 
-    let letters = app.language.unlock_order().len();
-    let (page, max) = progress::scroll_limits(letters, app.terminal_height);
+    let keys = app.practice_keys().len();
+    let (page, max) = progress::scroll_limits(keys, app.terminal_height);
     let offset = app.progress_scroll.min(max);
     match key.code {
         Esc => app.screen = AppScreen::Menu,

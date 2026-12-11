@@ -5,7 +5,7 @@ use color_eyre::eyre::WrapErr;
 use directories::ProjectDirs;
 use serde::{Deserialize, Serialize};
 
-use crate::engine::Language;
+use crate::engine::{Language, TextType};
 use crate::metrics::KeyStats;
 
 use super::files::{read_user_file, write_atomic, Loaded};
@@ -89,6 +89,28 @@ impl From<&SavedKeyStats> for KeyStats {
 pub struct SavedLessonResult {
     pub wpm: f64,
     pub accuracy: f64,
+    /// The lesson's text type. Left out when `generated`, so a Guided
+    /// history is written exactly as before lesson types existed, and a
+    /// file without it reads as Guided. Builds that predate it ignore it.
+    #[serde(default, skip_serializing_if = "TextType::is_generated")]
+    pub text_type: TextType,
+}
+
+/// Lessons of one text type the history keeps: the dashboard compares a
+/// lesson with the ones before it of its own type.
+const HISTORY_CAP: usize = 50;
+
+/// Drop the oldest entries of `text_type` from `history` until it holds
+/// `HISTORY_CAP` of them at most, so practicing one type never pushes
+/// another type's lessons out. `type_of` reads an entry's type.
+pub fn cap_history<T>(history: &mut Vec<T>, text_type: TextType, type_of: impl Fn(&T) -> TextType) {
+    let of_type = history.iter().filter(|r| type_of(r) == text_type).count();
+    let mut excess = of_type.saturating_sub(HISTORY_CAP);
+    history.retain(|r| {
+        let drop = excess > 0 && type_of(r) == text_type;
+        excess -= usize::from(drop);
+        !drop
+    });
 }
 
 /// All persistent stats, serialized to JSON.
@@ -132,7 +154,8 @@ pub struct SavedStats {
     pub last_lesson: Option<SavedLessonResult>,
 
     /// Rolling history used to compute deltas (vs running mean) in the
-    /// dashboard. Kept short — the engine itself caps this at 50 entries.
+    /// dashboard, oldest first. Kept short: `HISTORY_CAP` entries per text
+    /// type (`cap_history`).
     #[serde(default = "default_lesson_history")]
     pub lesson_history: Vec<SavedLessonResult>,
 }
@@ -267,15 +290,18 @@ mod tests {
             last_lesson: Some(SavedLessonResult {
                 wpm: 42.5,
                 accuracy: 96.0,
+                text_type: TextType::Numbers,
             }),
             lesson_history: vec![
                 SavedLessonResult {
                     wpm: 38.0,
                     accuracy: 94.0,
+                    text_type: TextType::Generated,
                 },
                 SavedLessonResult {
                     wpm: 42.5,
                     accuracy: 96.0,
+                    text_type: TextType::Numbers,
                 },
             ],
         };
@@ -292,7 +318,13 @@ mod tests {
         let last = deserialized.last_lesson.as_ref().unwrap();
         assert!((last.wpm - 42.5).abs() < f64::EPSILON);
         assert!((last.accuracy - 96.0).abs() < f64::EPSILON);
-        assert_eq!(deserialized.lesson_history.len(), 2);
+        assert_eq!(last.text_type, TextType::Numbers);
+        let types: Vec<TextType> = deserialized
+            .lesson_history
+            .iter()
+            .map(|r| r.text_type)
+            .collect();
+        assert_eq!(types, [TextType::Generated, TextType::Numbers]);
 
         let e_stats = deserialized.keys.get(&'e').unwrap();
         assert_eq!(e_stats.attempts, 100);
@@ -317,6 +349,23 @@ mod tests {
         assert_eq!(stats.today_date, "");
         assert!(stats.last_lesson.is_none());
         assert!(stats.lesson_history.is_empty());
+
+        // History from before lesson types reads as Guided, and so does a
+        // text type this build does not know, rather than failing the file.
+        let json = r#"{
+            "keys": {},
+            "unlocked_letters": [],
+            "total_lessons": 2,
+            "last_session": "",
+            "lesson_history": [
+                {"wpm": 30.0, "accuracy": 90.0},
+                {"wpm": 31.0, "accuracy": 91.0, "text_type": "books"}
+            ]
+        }"#;
+        let stats: SavedStats = serde_json::from_str(json).unwrap();
+        for entry in &stats.lesson_history {
+            assert_eq!(entry.text_type, TextType::Generated, "{entry:?}");
+        }
     }
 
     #[test]

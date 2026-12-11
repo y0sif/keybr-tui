@@ -6,8 +6,8 @@ use std::collections::HashMap;
 use crate::engine::{layout, Language, LetterScheduler};
 use crate::metrics::{KeyStats, MAX_SAMPLE_MS, MIN_SAMPLE_MS};
 use crate::persistence::{
-    local_day_utc_bounds_at, today_date_string_at, unix_now_secs, SavedKeyStats, SavedLessonResult,
-    SavedStats,
+    cap_history, local_day_utc_bounds_at, today_date_string_at, unix_now_secs, SavedKeyStats,
+    SavedLessonResult, SavedStats,
 };
 
 use super::schema::{ExportRecord, HistogramEntry, LayoutChoice};
@@ -123,7 +123,6 @@ fn replay_with_window(
     language: Language,
     choice: LayoutChoice,
 ) -> (SavedStats, ImportSummary) {
-    const HISTORY_CAP: usize = 50;
     const RECENT_TIMES_CAP: usize = 50;
 
     let family = match choice {
@@ -179,10 +178,11 @@ fn replay_with_window(
 
         for sample in plausible {
             let ch = match char::from_u32(sample.code_point) {
-                Some(c) if language.is_letter(c) => c,
-                // Space, digits, punctuation, uppercase: keybr's letter set
-                // is the language's lowercase alphabet only — these never
-                // participate in key stats.
+                // keybr records samples by codepoint in every lesson type,
+                // and each type reads the keys it teaches: Guided the
+                // language's lowercase letters, Numbers the digits.
+                Some(c) if language.is_letter(c) || c.is_ascii_digit() => c,
+                // Space, punctuation, uppercase: never in key stats.
                 _ => continue,
             };
             let stats = keys.entry(ch).or_default();
@@ -201,10 +201,9 @@ fn replay_with_window(
         lesson_history.push(SavedLessonResult {
             wpm: speed_cpm / 5.0,
             accuracy: (record.length - errors) as f64 / record.length as f64 * 100.0,
+            text_type: record.text_type,
         });
-        if lesson_history.len() > HISTORY_CAP {
-            lesson_history.remove(0);
-        }
+        cap_history(&mut lesson_history, record.text_type, |r| r.text_type);
 
         // No window (clock before the epoch) → count nothing toward today,
         // matching the old `!today.is_empty()` guard on the same failure path.
@@ -269,6 +268,7 @@ fn push_new(list: &mut Vec<String>, value: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine::TextType;
     use crate::import::report::family_report;
     use crate::import::test_support::{entry, mixed_english, record, replay_latest, session};
     use crate::persistence::{datetime_string_from_unix_secs, today_date_string};
@@ -343,19 +343,23 @@ mod tests {
     }
 
     #[test]
-    fn non_letter_code_points_are_ignored() {
+    fn only_letters_and_digits_get_key_stats() {
         let records = vec![record(vec![
             entry('e', 10, 0, 400),
             entry('n', 10, 0, 400),
+            entry('7', 4, 1, 450),  // digit
             entry(' ', 22, 1, 708), // space
             entry('A', 2, 0, 500),  // uppercase
             entry('(', 3, 0, 600),  // punctuation
         ])];
         let (saved, summary) = replay_latest(&records, 175.0, Language::English);
         assert_eq!(summary.imported, 1);
-        assert_eq!(saved.keys.len(), 2);
-        assert!(saved.keys.contains_key(&'e'));
-        assert!(saved.keys.contains_key(&'n'));
+        let mut keys: Vec<char> = saved.keys.keys().copied().collect();
+        keys.sort_unstable();
+        assert_eq!(keys, ['7', 'e', 'n']);
+        assert_eq!(saved.keys[&'7'].attempts, 4);
+        // A digit is no letter: it unlocks nothing.
+        assert_eq!(summary.unlocked_letters, 6);
     }
 
     #[test]
@@ -415,10 +419,17 @@ mod tests {
     }
 
     #[test]
-    fn lesson_history_is_capped_at_50() {
+    fn lesson_history_keeps_50_sessions_of_each_text_type() {
+        // Three early Numbers sessions, which the 57 Guided ones around
+        // them must not push out.
         let records: Vec<ExportRecord> = (0..60)
-            .map(|_| {
-                record(vec![
+            .map(|i| ExportRecord {
+                text_type: if (5..8).contains(&i) {
+                    TextType::Numbers
+                } else {
+                    TextType::Generated
+                },
+                ..record(vec![
                     entry('e', 10, 0, 400),
                     entry('n', 10, 0, 400),
                     entry('i', 10, 0, 400),
@@ -428,7 +439,16 @@ mod tests {
         let (saved, summary) = replay_latest(&records, 175.0, Language::English);
         assert_eq!(summary.imported, 60);
         assert_eq!(saved.total_lessons, 60);
-        assert_eq!(saved.lesson_history.len(), 50);
+        let of_type = |t: TextType| {
+            saved
+                .lesson_history
+                .iter()
+                .filter(|r| r.text_type == t)
+                .count()
+        };
+        assert_eq!(of_type(TextType::Generated), 50);
+        assert_eq!(of_type(TextType::Numbers), 3);
+        assert_eq!(saved.lesson_history.len(), 53);
     }
 
     #[test]

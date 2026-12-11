@@ -10,13 +10,31 @@ pub mod menu {
 
 /// The settings screen.
 pub mod settings {
+    use crate::engine::LessonType;
+
     /// Settings items the user can navigate between.
-    pub const SETTINGS_COUNT: usize = 9;
+    pub const SETTINGS_COUNT: usize = 10;
+
+    /// Index of the Lesson row, which picks the lesson type.
+    pub const LESSON_ROW: usize = 8;
 
     /// Index of the Language row. Last on purpose: `settings_selection`
     /// starts at 0 at launch, so the first visit to Settings never opens on
     /// the Language row. Later visits return to the row last selected.
-    pub const LANGUAGE_ROW: usize = 8;
+    pub const LANGUAGE_ROW: usize = 9;
+
+    /// True when settings row `row` shapes `lesson`'s text. Every row does
+    /// in Guided. A Numbers lesson is digits only, so Fragment Length (2),
+    /// Alphabet size (3), the focus letter and pattern (4, 5), Capitals
+    /// (6) and Punctuation (7) do not apply to it. Such a row stays
+    /// editable; the view dims it.
+    #[allow(dead_code)] // read by the views
+    pub fn row_applies(row: usize, lesson: LessonType) -> bool {
+        match lesson {
+            LessonType::Guided => true,
+            LessonType::Numbers => !(2..=7).contains(&row),
+        }
+    }
 }
 
 /// The progress screen's letter table.

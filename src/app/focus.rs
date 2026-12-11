@@ -5,7 +5,7 @@ use std::collections::HashSet;
 
 use super::App;
 use crate::engine::filter::{FocusRule, MIN_DRILL_WORDS};
-use crate::engine::{Language, WordGenerator};
+use crate::engine::{Language, LessonType, WordGenerator};
 
 /// The language's combination drills a given unlocked alphabet can actually
 /// drill: every letter of the pattern unlocked, and at least
@@ -49,9 +49,16 @@ impl App {
     /// it from: anything weaker would let the UI report an active drill
     /// while the generator quietly emitted unfocused words.
     ///
+    /// A Numbers lesson has no focus: it teaches every digit at once, as
+    /// keybr.com's does. A pin stays set for the next Guided lesson.
+    ///
     /// This runs on every render, and both guards are a slice scan over a
     /// handful of entries. Nothing here touches the dictionary.
     pub fn effective_focus(&self) -> Option<FocusRule> {
+        match self.lesson_type {
+            LessonType::Guided => {}
+            LessonType::Numbers => return None,
+        }
         self.manual_focus
             .filter(|rule| match rule {
                 FocusRule::Key(_) => self.focus_letters_unlocked(rule),
@@ -105,7 +112,8 @@ impl App {
     /// True when `effective_focus()` is the user's manual pin rather than
     /// the scheduler's auto pick. A stale pin (letter no longer unlocked)
     /// already fell back to auto inside `effective_focus`, so it reports
-    /// false here. Shared by every component that styles the pin
+    /// false here, and so does a Numbers lesson, which has no focus.
+    /// Shared by every component that styles the pin
     /// differently from the auto focus, so they can't drift apart.
     pub fn focus_is_pinned(&self) -> bool {
         self.manual_focus.is_some() && self.effective_focus() == self.manual_focus

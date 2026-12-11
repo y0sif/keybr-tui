@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use super::{App, AppScreen, ErrorMode};
 use crate::config::{Config, ErrorModeSerde};
 use crate::engine::filter::FocusRule;
-use crate::engine::Language;
+use crate::engine::{Language, LessonType};
 use crate::persistence::{SavedKeyStats, SavedLessonResult, SavedStats, Saver};
 use crate::screens::settings::LANGUAGE_ROW;
 
@@ -18,6 +18,9 @@ impl App {
     /// `error_mode` and `language` are not read here, since the
     /// constructor already took them.
     pub fn apply_config(&mut self, config: &Config) {
+        // An unknown value falls back to Guided; `main` warns about it
+        // before the TUI starts.
+        self.lesson_type = LessonType::from_config(&config.lesson_type).unwrap_or_default();
         self.fragment_length = config.fragment_length;
         self.natural_words = config.natural_words;
         self.daily_goal_minutes = config.daily_goal_minutes;
@@ -192,6 +195,7 @@ impl App {
             last_lesson: self.last_lesson.as_ref().map(|r| SavedLessonResult {
                 wpm: r.wpm,
                 accuracy: r.accuracy,
+                text_type: r.text_type,
             }),
             lesson_history: self
                 .lesson_history
@@ -199,6 +203,7 @@ impl App {
                 .map(|r| SavedLessonResult {
                     wpm: r.wpm,
                     accuracy: r.accuracy,
+                    text_type: r.text_type,
                 })
                 .collect(),
         }
@@ -235,6 +240,7 @@ impl App {
             capitals: self.capitals,
             punctuation: self.punctuation,
             language: self.language.code().to_string(),
+            lesson_type: self.lesson_type.config_value().to_string(),
         }
     }
 }

@@ -19,4 +19,4 @@ pub use localtime::{
     local_day_utc_bounds_at, today_date_string, today_date_string_at, unix_now_secs,
 };
 pub use saver::{SaveReport, Saver};
-pub use stats::{SavedKeyStats, SavedLessonResult, SavedStats};
+pub use stats::{cap_history, SavedKeyStats, SavedLessonResult, SavedStats};

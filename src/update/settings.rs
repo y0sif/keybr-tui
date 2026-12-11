@@ -1,13 +1,14 @@
 //! Settings screen key handling: row navigation and each row's value
-//! steps, including the focus pins and the language switch request.
+//! steps, including the focus pins, the lesson type and the language
+//! switch request.
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
 use super::request_config_save;
 use crate::app::{App, AppScreen, ErrorMode};
 use crate::engine::filter::FocusRule;
-use crate::engine::Language;
-use crate::screens::settings::{LANGUAGE_ROW, SETTINGS_COUNT};
+use crate::engine::{Language, LessonType};
+use crate::screens::settings::{LANGUAGE_ROW, LESSON_ROW, SETTINGS_COUNT};
 
 /// Index of the current pin inside a `[none] + values` cycle, where 0 is
 /// the "none" slot, plus the index the step lands on. Shared by both
@@ -81,6 +82,21 @@ fn cycle_manual_pattern(app: &mut App, forward: bool) -> bool {
 fn step_fraction(value: f64, forward: bool) -> f64 {
     let step = if forward { 0.05 } else { -0.05 };
     ((value + step).clamp(0.0, 1.0) * 100.0).round() / 100.0
+}
+
+/// Step to the next (`forward`, the Right key) or previous lesson type in
+/// `LessonType::ALL`, wrapping at both ends. The type shares the
+/// language's stats file, so the switch is immediate: the next lesson
+/// `start_next_lesson` generates is of the new type.
+fn step_lesson_type(app: &mut App, forward: bool) {
+    let all = LessonType::ALL;
+    let current = all.iter().position(|&t| t == app.lesson_type).unwrap_or(0);
+    let next = if forward {
+        (current + 1) % all.len()
+    } else {
+        (current + all.len() - 1) % all.len()
+    };
+    app.lesson_type = all[next];
 }
 
 /// Request a switch to the next (`forward`, the Right key) or previous
@@ -174,6 +190,11 @@ pub(super) fn handle_settings_key(app: &mut App, key: KeyEvent) {
                     app.punctuation = step_fraction(app.punctuation, false);
                     true
                 }
+                LESSON_ROW => {
+                    // Previous lesson type (the first wraps to the last).
+                    step_lesson_type(app, false);
+                    true
+                }
                 LANGUAGE_ROW => {
                     // Request the previous language (the first wraps to the
                     // last). No save here: the App the switch builds
@@ -236,6 +257,11 @@ pub(super) fn handle_settings_key(app: &mut App, key: KeyEvent) {
                     app.punctuation = step_fraction(app.punctuation, true);
                     true
                 }
+                LESSON_ROW => {
+                    // Next lesson type (the last wraps to the first).
+                    step_lesson_type(app, true);
+                    true
+                }
                 LANGUAGE_ROW => {
                     // Request the next language (the last wraps to the
                     // first). See the Left arm for why nothing is saved.
@@ -289,13 +315,34 @@ mod tests {
     }
 
     #[test]
-    fn settings_toggles_error_mode() {
-        let mut app = App::new();
-        app.screen = AppScreen::Settings;
-        app.settings_selection = 1;
-        app.error_mode = ErrorMode::ForgiveMistakes;
-        update(&mut app, AppEvent::Key(make_key(KeyCode::Right)));
-        assert_eq!(app.error_mode, ErrorMode::StopOnError);
+    fn settings_two_value_rows_toggle_both_ways() {
+        // Error mode and the lesson type have two values each: either
+        // arrow flips the row and requests a config save.
+        type Flipped = fn(&App) -> bool;
+        let rows: [(&str, usize, Flipped); 2] = [
+            ("error mode", 1, |app| {
+                app.error_mode == ErrorMode::StopOnError
+            }),
+            ("lesson", LESSON_ROW, |app| {
+                app.lesson_type == LessonType::Numbers
+            }),
+        ];
+        for (name, row, flipped) in rows {
+            let mut app = App::new();
+            app.screen = AppScreen::Settings;
+            app.settings_selection = row;
+            for (step, code, expected) in [
+                (1, KeyCode::Right, true),
+                (2, KeyCode::Right, false),
+                (3, KeyCode::Left, true),
+                (4, KeyCode::Left, false),
+            ] {
+                app.pending_config_save = false;
+                update(&mut app, AppEvent::Key(make_key(code)));
+                assert_eq!(flipped(&app), expected, "{name}: step {step}");
+                assert!(app.pending_config_save, "{name}: step {step}: save");
+            }
+        }
     }
 
     #[test]
@@ -538,11 +585,18 @@ mod tests {
     }
 
     #[test]
-    fn language_row_is_the_last_row() {
+    fn language_is_last_and_numbers_skips_the_letter_rows() {
         // Settings starts on row 0 at launch, so the first visit never
         // opens on the Language row.
         assert_eq!(LANGUAGE_ROW, SETTINGS_COUNT - 1);
         assert_eq!(App::new().settings_selection, 0);
+        // Numbers lessons ignore the rows that shape letter text.
+        use crate::screens::settings::row_applies;
+        let ignored: Vec<usize> = (0..SETTINGS_COUNT)
+            .filter(|&row| !row_applies(row, LessonType::Numbers))
+            .collect();
+        assert_eq!(ignored, [2, 3, 4, 5, 6, 7]);
+        assert!((0..SETTINGS_COUNT).all(|row| row_applies(row, LessonType::Guided)));
     }
 
     #[test]
