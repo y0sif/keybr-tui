@@ -27,7 +27,7 @@ Open Settings from the main menu. Every change is saved to `config.toml` at once
 - **Focus pattern** pins a combination drill: every word contains the bigram or ends with the ending. It reads `None yet` until a drill is on offer (see `focus_pattern` below).
 - **Capitals** is the chance that a lesson word starts with a capital letter. Case must match.
 - **Punctuation** is the chance that a lesson word gets one mark: `, . ! ? ; : ' " -`, with `,` and `.` most often. Quotes wrap the word, `-` joins it to the next word, and the other marks follow it. Russian, Ukrainian and Latvian lessons never use `'`. Capitals and marks count toward a lesson's speed and accuracy, but they never change which letters unlock or get the focus.
-- **Lesson** picks the kind of lesson, starting with the next one. Guided is the adaptive lesson that [How it adapts](../README.md#how-it-adapts) describes. Numbers is about 50 digits in groups of 3 to 6, as on keybr.com. It teaches all ten digits from the start, with no unlocking and no focus key, so the rows Fragment Length to Punctuation do not apply and say so when selected.
+- **Lesson** picks the kind of lesson, starting with the next one. Guided is the adaptive lesson that [How it adapts](../README.md#how-it-adapts) describes. Numbers is about 50 digits in groups of 3 to 6, as on keybr.com. It teaches all ten digits from the start, with no unlocking and no focus key, so the rows Fragment Length to Punctuation do not apply and say so.
 - **Language** switches at once and loads that language's own stats.
 
 The focus letter and the focus pattern share one pin: setting one clears the other.

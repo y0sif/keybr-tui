@@ -54,7 +54,7 @@ pub(crate) fn chance_value(chance: f64) -> String {
 }
 
 /// Why a row that does not apply to the lesson type is dimmed: the hint
-/// of such a row while selected. `pub(crate)` for the taria tree, as above.
+/// of such a row. `pub(crate)` for the taria tree, as above.
 pub(crate) fn unused_row_note(app: &App) -> String {
     format!("Not used by {} lessons", app.lesson_type.label())
 }
@@ -140,7 +140,7 @@ pub fn render(app: &App, frame: &mut Frame, area: Rect) {
         // The selected row is white and bold. A row that does not shape
         // the current lesson type's text stays dark gray even selected
         // (bold, so the selection still shows), and stays editable; its
-        // hint then says why it is dimmed.
+        // hint says why, selected or not.
         let fg = if selected && applies {
             Color::White
         } else {
@@ -151,7 +151,7 @@ pub fn render(app: &App, frame: &mut Frame, area: Rect) {
             style = style.add_modifier(Modifier::BOLD);
         }
         let marker = if selected { "> " } else { "  " };
-        let hint = if selected && !applies {
+        let hint = if !applies {
             unused_row_note(app)
         } else {
             format!("Left/Right to {verb}")

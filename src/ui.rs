@@ -152,7 +152,7 @@ mod tests {
     /// On a short terminal the settings box still holds every row, the
     /// Lesson row and then the Language row last with their values, and
     /// the hint below. The selected row is white, and dark gray where it
-    /// does not apply to the lesson type, with a hint that says so.
+    /// does not apply to the lesson type; every such row's hint says so.
     #[test]
     fn short_terminal_settings_keep_the_language_row_and_the_hint() {
         for &language in Language::ALL {
@@ -202,6 +202,9 @@ mod tests {
                     .unwrap_or_else(|| panic!("{case}: no selected row in {rows:#?}"));
                 assert_eq!(buffer[(x as u16, y as u16)].fg, fg, "{case}");
                 assert!(rows[y].contains(hint), "{case}: {}", rows[y]);
+                // An unselected row of the same kind carries the same hint.
+                let alphabet = rows.iter().find(|r| r.contains("Alphabet size"));
+                assert!(alphabet.is_some_and(|r| r.contains(hint)), "{case}");
             }
         }
     }
