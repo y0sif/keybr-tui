@@ -1,0 +1,68 @@
+#lesson {
+  --pad: clamp(14px, 3vw, 24px);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 9px var(--pad) 18px;
+}
+#lesson:focus-within { border-color: var(--accent) }
+.lesson-bar, .lesson-footer, #lesson-keys, #lesson-restart {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.lesson-bar, .lesson-footer { justify-content: space-between }
+#lesson-keys kbd {
+  display: grid;
+  place-items: center;
+  font: 500 15px/1 var(--mono);
+  width: 29px;
+  height: 29px;
+  border: 1px solid #42494b;
+  border-radius: 5px;
+  color: #d2dada;
+  background: #22282a;
+  box-shadow: 0 2px #0e1112;
+}
+#lesson-keys .lesson-key { color: var(--accent); border-color: var(--accent); background: #1b342b }
+#lesson-restart { background: none; border: none; cursor: pointer; font: inherit; font-size: 14px; color: var(--muted); padding: 0 4px; margin-right: -4px; min-height: 44px }
+#lesson-restart:hover, #lesson-restart:focus-visible { color: var(--accent) }
+.lesson-field { display: block; position: relative; margin: 5px 0 13px }
+#lesson-line {
+  display: block;
+  font: 500 clamp(16px, 5.5vw, 30px)/1.5 var(--mono);
+  letter-spacing: .02em;
+  color: #dde3e3;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 6px 0;
+}
+#lesson-input {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  font-size: 16px;
+  cursor: text;
+}
+#lesson-input:read-only { cursor: default }
+#lesson-line .hit { color: var(--accent) }
+#lesson-line .target { text-decoration: underline; text-underline-offset: .14em }
+#lesson-line .cursor { background: var(--accent); color: #101314; border-radius: 2px }
+#lesson-line .wrong { background: #ffaaa6; text-decoration: underline }
+.lesson-footer { color: var(--muted); font-size: 15px; align-items: baseline; gap: 12px }
+#lesson-progress { white-space: nowrap; font: 13px var(--mono) }
+#lesson[data-step="2"] #lesson-status, #lesson[data-step="done"] #lesson-status { color: var(--accent) }
+@media(max-width: 520px) {
+  #lesson { padding-top: 5px; padding-bottom: 14px }
+  #lesson-keys { gap: 4px }
+  #lesson-keys kbd { width: 23px; height: 25px; font-size: 14px }
+  .lesson-field { margin: 0 0 7px }
+  .lesson-footer { font-size: 14px }
+  #lesson-restart { font-size: 13px }
+}
+@media(max-width: 370px) {
+  #lesson-restart { font-size: 0; gap: 0; width: 38px; justify-content: center }
+}

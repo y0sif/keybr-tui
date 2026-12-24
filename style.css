@@ -1,0 +1,127 @@
+:root {
+  color-scheme: dark;
+  --accent: #83e5aa;
+  --line: #303536;
+  --muted: #a3acae;
+  --surface: #181c1e;
+  --mono: "JetBrains Mono", "Adwaita Mono", "DejaVu Sans Mono", Consolas, monospace;
+  background: #101314;
+  color: #f3f5f6;
+  font: 16px/1.52 "Adwaita Sans", "Segoe UI", "Helvetica Neue", "DejaVu Sans", sans-serif;
+}
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+body { width: min(860px, 100% - 44px); margin: auto }
+a { color: var(--accent); text-underline-offset: 3px; text-decoration-color: #436750 }
+a:hover { color: white; text-decoration-color: currentColor }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px }
+header, nav, footer, .heading, .command, #install .note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+header { min-height: 78px; border-bottom: 1px solid var(--line) }
+header a { text-decoration: none }
+.brand { font: bold 23px var(--mono); letter-spacing: -1.25px }
+nav { gap: 26px; font-size: 15px; font-weight: 500 }
+nav a { color: #d6dbdc }
+nav a:hover { color: var(--accent) }
+h1 { text-wrap: balance; font-size: clamp(31px, 5vw, 45px); letter-spacing: -.044em; line-height: 1.09; margin: 48px 0 16px }
+p { margin: 0; color: #c2cacb }
+.intro { text-wrap: pretty; font-size: 19px; line-height: 1.48; max-width: 680px }
+.heading { margin: 38px 0 14px; gap: 6px 12px; flex-wrap: wrap }
+h2 { margin: 0; font-size: 23px; letter-spacing: -.65px; line-height: 1.28 }
+.platform { font: 14px var(--mono); color: var(--muted) }
+.note { color: var(--muted); font-size: 15px; margin-top: 11px }
+.links { display: flex; flex-wrap: wrap; gap: 4px 16px }
+.links a { white-space: nowrap }
+#install .note { flex-wrap: wrap; gap: 6px 16px }
+#install .note span { text-wrap: pretty }
+
+.commands { background: var(--surface); border: 1px solid var(--line); border-radius: 8px }
+.command { gap: 16px; padding: 3px 8px 3px 18px; min-height: 51px }
+.command + .command { border-top: 1px solid var(--line) }
+code { font: 15px/1.65 var(--mono); overflow-wrap: anywhere }
+.command code { padding: 10px 0; user-select: all }
+.command code span { white-space: nowrap }
+.command code::before { content: "$"; color: #94a0ad; padding-right: 14px }
+.copy {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  flex: 0 0 84px;
+  padding: 0;
+  color: #d5dbdb;
+  background: none;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  font: 500 13px var(--mono);
+}
+.copy::before {
+  content: "";
+  width: 10px;
+  height: 11px;
+  border: 1px solid;
+  border-radius: 2px;
+  box-shadow: -3px -3px var(--surface), -4px -4px;
+  margin: 3px 0 0 3px;
+}
+.copy:hover { color: var(--accent) }
+.demo-link { font-size: 15px }
+#practice, details { scroll-margin-top: 26px }
+#faq { border-top: 1px solid var(--line); margin-top: 39px; padding-top: 30px }
+#faq h2 { margin-bottom: 12px }
+details + details { border-top: 1px solid var(--line) }
+summary {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 14px 0;
+  font-weight: 500;
+}
+summary::-webkit-details-marker { display: none }
+summary::after { content: "+"; font: 20px var(--mono); color: var(--accent) }
+details[open] summary::after { content: "−" }
+summary:hover { color: var(--accent) }
+details p { max-width: 72ch; padding: 0 0 18px }
+details code { color: #d5dbdf; font-size: .92em; background: #1f2426; padding: 2px 5px; border-radius: 4px }
+footer {
+  border-top: 1px solid var(--line);
+  margin-top: 20px;
+  padding: 24px 0 36px;
+  gap: 16px;
+  flex-wrap: wrap;
+  color: var(--muted);
+  font-size: 14px;
+}
+.license { color: inherit; text-decoration: none }
+.license:hover { text-decoration: underline }
+
+@media (max-width: 650px) {
+  header { min-height: 64px }
+  .brand { font-size: 20px }
+  nav { font-size: 14px; gap: 15px }
+  h1 { margin: 33px 0 12px }
+  .intro { font-size: 17px }
+  h2 { font-size: 21px }
+  .heading { margin: 28px 0 12px }
+  .note, .demo-link { font-size: 14px }
+  .platform { font-size: 12px }
+  .command { padding: 2px 2px 2px 12px; gap: 2px; min-height: 46px }
+  code { font-size: 13px }
+  .command code::before { display: none }
+  #faq { margin-top: 30px; padding-top: 25px }
+  footer { font-size: 13px }
+}
+@media (max-width: 440px) {
+  .copy { flex-basis: 60px }
+  .copy::before { display: none }
+  .links { column-gap: 12px }
+}
