@@ -17,6 +17,7 @@ Open Settings from the main menu. Every change is saved to `config.toml` at once
 | Capitals | 0% to 100%, in steps of 5% | 0% |
 | Punctuation | 0% to 100%, in steps of 5% | 0% |
 | Lesson | Guided or Numbers | Guided |
+| Theme | Default, Midnight, Ocean or Forest | Default |
 | Language | The [languages](../README.md#languages), each by its own name | English |
 
 - **Target WPM** is the speed a letter must reach to count as learned, so a higher target unlocks new letters later.
@@ -28,6 +29,7 @@ Open Settings from the main menu. Every change is saved to `config.toml` at once
 - **Capitals** is the chance that a lesson word starts with a capital letter. Case must match.
 - **Punctuation** is the chance that a lesson word gets one mark: `, . ! ? ; : ' " -`, with `,` and `.` most often. Quotes wrap the word, `-` joins it to the next word, and the other marks follow it. Russian, Ukrainian and Latvian lessons never use `'`. Capitals and marks count toward a lesson's speed and accuracy, but they never change which letters unlock or get the focus.
 - **Lesson** picks the kind of lesson, starting with the next one. Guided is the adaptive lesson that [How it adapts](../README.md#how-it-adapts) describes. Numbers is about 50 digits in groups of 3 to 6, as on keybr.com. It teaches all ten digits from the start, with no unlocking and no focus key, so the rows Fragment Length to Punctuation do not apply and say so.
+- **Theme** restyles the whole app immediately: its background, normal and dim text, typing highlights, and the five-step key heatmap gradient. The **Palette** line below the rows previews the active background, text colors, locked-key color and gradient. Every palette uses only named ANSI colors; Default keeps the original terminal-background appearance.
 - **Language** switches at once and loads that language's own stats.
 
 The focus letter and the focus pattern share one pin: setting one clears the other.
@@ -50,6 +52,7 @@ The file does not exist until the first save. Stats are not in this file: `keybr
 target_wpm = 50
 error_mode = "stop-on-error"
 daily_goal_minutes = 15
+theme = "ocean"
 ```
 
 | Key | Type | Default | Values |
@@ -65,6 +68,7 @@ daily_goal_minutes = 15
 | `capitals` | float | `0.0` | `0.0` to `1.0`: the chance that a lesson word starts with a capital letter. Values outside the range are clamped |
 | `punctuation` | float | `0.0` | `0.0` to `1.0`: the chance that a lesson word gets a punctuation mark. Values outside the range are clamped |
 | `lesson_type` | string | `"guided"` | `"guided"` or `"numbers"`. An unknown one falls back to guided with a warning |
+| `theme` | string | `"default"` | `"default"`, `"midnight"`, `"ocean"` or `"forest"`. An unknown one falls back to default with a warning. The default key is omitted when saving |
 | `language` | string | `"en"` | A code from [Languages](../README.md#languages), or a language name. An unknown one falls back to English with a warning |
 
 Unknown keys are ignored. A value of the wrong type, or an `error_mode` other than the two above, makes the whole file unreadable: keybr-tui moves it aside and starts with defaults (see [Troubleshooting](troubleshooting.md#moved-it-to--corrupt--warning)).

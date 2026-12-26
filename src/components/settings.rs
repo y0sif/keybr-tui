@@ -1,11 +1,12 @@
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
-    style::{Color, Modifier, Style},
+    style::{Modifier, Style},
     text::{Line, Span, Text},
     widgets::Paragraph,
     Frame,
 };
 
+use super::theme::palette;
 use crate::app::{App, ErrorMode};
 use crate::engine::filter::FocusRule;
 use crate::engine::scheduler::forced_extra_letters;
@@ -59,16 +60,52 @@ pub(crate) fn unused_row_note(app: &App) -> String {
     format!("Not used by {} lessons", app.lesson_type.label())
 }
 
+/// A live sample of the active theme: app background, normal and dim text,
+/// the locked-key color, then all five heatmap gradient steps. The numeric
+/// labels also make adjacent ANSI shades distinguishable without color.
+fn palette_preview(app: &App) -> Line<'static> {
+    let colors = palette(app.theme);
+    let dim = Style::default().fg(colors.dim);
+    let mut spans = vec![
+        Span::styled("Palette ", dim),
+        Span::styled("BG", Style::default().fg(colors.text).bg(colors.background)),
+        Span::styled(
+            " Text ",
+            Style::default().fg(colors.text).bg(colors.background),
+        ),
+        Span::styled(
+            " Dim ",
+            Style::default().fg(colors.dim).bg(colors.background),
+        ),
+        Span::styled(" Heat:", dim),
+        Span::styled(
+            "L",
+            Style::default()
+                .fg(colors.heatmap_text)
+                .bg(colors.heatmap_locked),
+        ),
+    ];
+    for (step, color) in colors.heatmap.into_iter().enumerate() {
+        spans.push(Span::styled(
+            step.to_string(),
+            Style::default().fg(colors.heatmap_text).bg(color),
+        ));
+    }
+    Line::from(spans)
+}
+
 pub fn render(app: &App, frame: &mut Frame, area: Rect) {
+    let colors = palette(app.theme);
     let v_chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
             Constraint::Percentage(30),
-            // Title + blank + 10 rows + blank + hint = 14 lines, plus a
-            // row of slack. Each new row takes a line from that slack, so
-            // grow this with it: a settings screen that silently clips its
-            // "[Esc] Back to menu" hint is worse than a taller box.
-            Constraint::Min(15),
+            // Title + blank + 11 rows + blank + palette + blank + hint =
+            // 17 lines, plus a row of slack. Each new row takes a line from
+            // that slack, so grow this with it: a settings screen that
+            // silently clips its "[Esc] Back to menu" hint is worse than a
+            // taller box.
+            Constraint::Min(18),
             Constraint::Percentage(30),
         ])
         .split(area);
@@ -81,7 +118,7 @@ pub fn render(app: &App, frame: &mut Frame, area: Rect) {
     lines.push(Line::from(Span::styled(
         "Settings",
         Style::default()
-            .fg(Color::White)
+            .fg(colors.text)
             .add_modifier(Modifier::BOLD),
     )));
     lines.push(Line::from(""));
@@ -127,6 +164,11 @@ pub fn render(app: &App, frame: &mut Frame, area: Rect) {
             app.lesson_type.label().to_string(),
             "switch",
         ),
+        (
+            "Theme             ",
+            app.theme.label().to_string(),
+            "switch",
+        ),
         // Each language has its own stats, loaded when switched to
         (
             "Language            ",
@@ -137,14 +179,14 @@ pub fn render(app: &App, frame: &mut Frame, area: Rect) {
     for (row, (label, value, verb)) in rows.into_iter().enumerate() {
         let selected = app.settings_selection == row;
         let applies = row_applies(row, app.lesson_type);
-        // The selected row is white and bold. A row that does not shape
-        // the current lesson type's text stays dark gray even selected
-        // (bold, so the selection still shows), and stays editable; its
-        // hint says why, selected or not.
+        // The selected row uses the theme's text color and is bold. A row
+        // that does not shape the current lesson type's text stays dim even
+        // selected (bold, so the selection still shows), and stays editable;
+        // its hint says why, selected or not.
         let fg = if selected && applies {
-            Color::White
+            colors.text
         } else {
-            Color::DarkGray
+            colors.dim
         };
         let mut style = Style::default().fg(fg);
         if selected {
@@ -159,14 +201,16 @@ pub fn render(app: &App, frame: &mut Frame, area: Rect) {
         lines.push(Line::from(vec![
             Span::styled(format!("{marker}{label}"), style),
             Span::styled(format!("[  {value}  ]"), style),
-            Span::styled(format!("     {hint}"), Style::default().fg(Color::DarkGray)),
+            Span::styled(format!("     {hint}"), Style::default().fg(colors.dim)),
         ]));
     }
 
     lines.push(Line::from(""));
+    lines.push(palette_preview(app));
+    lines.push(Line::from(""));
     lines.push(Line::from(Span::styled(
         "[Esc] Back to menu",
-        Style::default().fg(Color::DarkGray),
+        Style::default().fg(colors.dim),
     )));
 
     let para = Paragraph::new(Text::from(lines)).alignment(Alignment::Center);

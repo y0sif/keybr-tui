@@ -1,14 +1,14 @@
 //! Settings screen key handling: row navigation and each row's value
-//! steps, including the focus pins, the lesson type and the language
-//! switch request.
+//! steps, including the focus pins, the lesson type, the color theme and
+//! the language switch request.
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 
 use super::request_config_save;
-use crate::app::{App, AppScreen, ErrorMode};
+use crate::app::{App, AppScreen, ErrorMode, Theme};
 use crate::engine::filter::FocusRule;
 use crate::engine::{Language, LessonType};
-use crate::screens::settings::{LANGUAGE_ROW, LESSON_ROW, SETTINGS_COUNT};
+use crate::screens::settings::{LANGUAGE_ROW, LESSON_ROW, SETTINGS_COUNT, THEME_ROW};
 
 /// Index of the current pin inside a `[none] + values` cycle, where 0 is
 /// the "none" slot, plus the index the step lands on. Shared by both
@@ -97,6 +97,23 @@ fn step_lesson_type(app: &mut App, forward: bool) {
         (current + all.len() - 1) % all.len()
     };
     app.lesson_type = all[next];
+}
+
+/// Step to the next (`forward`, the Right key) or previous color theme in
+/// `Theme::ALL`, wrapping at both ends. Views read `app.theme` on the next
+/// frame, so the whole screen and its palette preview change immediately.
+fn step_theme(app: &mut App, forward: bool) {
+    let all = Theme::ALL;
+    let current = all
+        .iter()
+        .position(|&theme| theme == app.theme)
+        .unwrap_or(0);
+    let next = if forward {
+        (current + 1) % all.len()
+    } else {
+        (current + all.len() - 1) % all.len()
+    };
+    app.theme = all[next];
 }
 
 /// Request a switch to the next (`forward`, the Right key) or previous
@@ -195,6 +212,11 @@ pub(super) fn handle_settings_key(app: &mut App, key: KeyEvent) {
                     step_lesson_type(app, false);
                     true
                 }
+                THEME_ROW => {
+                    // Previous color theme (the first wraps to the last).
+                    step_theme(app, false);
+                    true
+                }
                 LANGUAGE_ROW => {
                     // Request the previous language (the first wraps to the
                     // last). No save here: the App the switch builds
@@ -260,6 +282,11 @@ pub(super) fn handle_settings_key(app: &mut App, key: KeyEvent) {
                 LESSON_ROW => {
                     // Next lesson type (the last wraps to the first).
                     step_lesson_type(app, true);
+                    true
+                }
+                THEME_ROW => {
+                    // Next color theme (the last wraps to the first).
+                    step_theme(app, true);
                     true
                 }
                 LANGUAGE_ROW => {
@@ -572,6 +599,45 @@ mod tests {
         let cfg = app.to_config();
         assert_eq!(cfg.focus_letter, Some('a'));
         assert_eq!(cfg.focus_pattern, None);
+    }
+
+    // --- Theme row ---
+
+    #[test]
+    fn theme_row_cycles_in_both_directions_and_saves_every_step() {
+        let mut app = App::new();
+        app.screen = AppScreen::Settings;
+        app.settings_selection = THEME_ROW;
+
+        for expected in Theme::ALL[1..]
+            .iter()
+            .chain(std::iter::once(&Theme::Default))
+            .copied()
+        {
+            app.pending_config_save = false;
+            update(&mut app, AppEvent::Key(make_key(KeyCode::Right)));
+            assert_eq!(app.theme, expected);
+            assert!(app.pending_config_save, "Right to {expected:?} must save");
+            assert_eq!(app.to_config().theme, expected.config_value());
+        }
+
+        for expected in Theme::ALL[1..]
+            .iter()
+            .rev()
+            .chain(std::iter::once(&Theme::Default))
+            .copied()
+        {
+            app.pending_config_save = false;
+            update(&mut app, AppEvent::Key(make_key(KeyCode::Left)));
+            assert_eq!(app.theme, expected);
+            assert!(app.pending_config_save, "Left to {expected:?} must save");
+            assert_eq!(app.to_config().theme, expected.config_value());
+        }
+
+        app.pending_config_save = false;
+        update(&mut app, AppEvent::Key(make_key(KeyCode::Enter)));
+        assert_eq!(app.theme, Theme::Default);
+        assert!(!app.pending_config_save, "Enter does not adjust this row");
     }
 
     // --- Language row ---

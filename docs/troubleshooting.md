@@ -14,9 +14,9 @@ Each entry gives the symptom, its cause and the fix. For anything else, see [Rep
 
 **Symptom**: The focus key, error highlights, or accent colors render as plain gray or look washed out.
 
-**Cause**: keybr-tui draws only with the 16 standard ANSI colors, so your terminal's color theme decides how they look. A theme that maps several of them to similar shades hides the difference.
+**Cause**: keybr-tui's Theme row selects a palette made only from the 16 standard ANSI colors, and your terminal decides how those colors look. Either the selected app palette or a terminal theme that maps several ANSI colors to similar shades can hide the difference.
 
-**Fix**: Pick a theme whose red, green, yellow, white and bright black (dark gray) are clearly distinct, along with their bright variants.
+**Fix**: Try another app **Theme** in Settings and watch its live **Palette** preview. Also pick a terminal theme whose red, green, yellow, white and bright black (dark gray) are clearly distinct, along with their bright variants.
 
 ## Keypress feels laggy
 
