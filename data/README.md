@@ -1,8 +1,9 @@
 # keybr.com data
 
-This directory holds the phonetic model and the word list of each of keybr-tui's practice
-languages, copied from the [keybr.com source tree](https://github.com/aradzie/keybr.com) by
-aradzie. keybr.com is licensed under the
+This directory holds keybr.com's phonetic model and word list for each of keybr-tui's
+practice languages, plus its offensive-word blacklist for the ten languages keybr.com
+publishes one for, copied from the
+[keybr.com source tree](https://github.com/aradzie/keybr.com) by aradzie. keybr.com is licensed under the
 [GNU AGPLv3](https://github.com/aradzie/keybr.com/blob/05a37bc5265f65ff538c59c613db29442f345d51/LICENSE),
 and keybr-tui uses and redistributes this data under the same terms, as an AGPL-3.0-only
 program. The keyboard layout table in `src/engine/layout.rs` is keybr.com data under the same
@@ -46,6 +47,7 @@ and each model's sha256 (first 12 digits) matches its upstream file.
 | `model-tr.data` | `packages/keybr-phonetic-model/assets/model-tr.data` | `05a37bc` | `fba23f6fbf8b` |
 | `model-uk.data` | `packages/keybr-phonetic-model/assets/model-uk.data` | `05a37bc` | `4f51c18825ef` |
 | `wordlist-<code>.txt` | `packages/keybr-content-words/lib/data/words-<id>.json` | `05a37bc` | normalised |
+| `blacklist-<code>.txt` (10 languages, see Blacklists) | `packages/keybr-phonetic-model/lib/blacklist/blacklist-<code>.json` | `05a37bc` | unscrambled |
 | `LAYOUTS` in `src/engine/layout.rs` | `packages/keybr-keyboard/lib/layout.ts` | `05a37bc` | transcribed |
 
 `<code>` is the language's config code and `<id>` its keybr.com id. They are the same except
@@ -64,9 +66,21 @@ Each `wordlist-<code>.txt` is made from keybr.com's `words-<id>.json` by one set
 - Drop duplicates, keeping the first.
 - Write one word per line in UTF-8, ending with a newline.
 
+## Blacklists
+
+keybr.com keeps an offensive-word list per some languages for its phonetic model (its
+`Censor`), obfuscated in `blacklist-<id>.json` by an affine index map: the plain word's
+character at index `i` is the scrambled word's at index `(23 * i + 13) % length`
+(`scramble.ts` in the same directory). Each `blacklist-<code>.txt` holds one language's list
+with that map undone, upstream order, one word per line in UTF-8 ending with a newline. The
+ten files are for de, en, es, fr, it, nl, pt, ru, sv and uk: keybr.com gives every other
+language an empty list or none at all, including British English, which upstream leaves
+unfiltered; those languages ship no file and their `SPECS` rows embed the empty list.
+
 ## Adding a language
 
-A new language needs two files here and a row for its model in the table above.
+A new language needs two files here and a row for its model in the table above. If keybr.com
+has a blacklist for it, a third (see Blacklists).
 
 - `model-<code>.data`: keybr.com's `model-<id>.data`, copied unchanged.
 - `wordlist-<code>.txt`: keybr.com's `words-<id>.json`, normalised by the rules above.

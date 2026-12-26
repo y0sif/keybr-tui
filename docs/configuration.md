@@ -16,6 +16,7 @@ Open Settings from the main menu. Every change is saved to `config.toml` at once
 | Focus pattern | Off, or a combination drill on offer | Off |
 | Capitals | 0% to 100%, in steps of 5% | 0% |
 | Punctuation | 0% to 100%, in steps of 5% | 0% |
+| Censor | On or Off | Off |
 | Lesson | Guided or Numbers | Guided |
 | Language | The [languages](../README.md#languages), each by its own name | English |
 
@@ -64,6 +65,7 @@ daily_goal_minutes = 15
 | `focus_pattern` | string | unset | One of the drills below. It wins over `focus_letter` |
 | `capitals` | float | `0.0` | `0.0` to `1.0`: the chance that a lesson word starts with a capital letter. Values outside the range are clamped |
 | `punctuation` | float | `0.0` | `0.0` to `1.0`: the chance that a lesson word gets a punctuation mark. Values outside the range are clamped |
+| `censor` | boolean | `false` | `true`: phonetic pseudo-words on keybr.com's offensive-word list are kept out of lessons, as on keybr.com. Real words are never filtered |
 | `lesson_type` | string | `"guided"` | `"guided"` or `"numbers"`. An unknown one falls back to guided with a warning |
 | `language` | string | `"en"` | A code from [Languages](../README.md#languages), or a language name. An unknown one falls back to English with a warning |
 

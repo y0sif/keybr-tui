@@ -47,6 +47,16 @@ pub(crate) fn focus_pattern_value(app: &App) -> String {
     }
 }
 
+/// Value shown by the "Censor" row: `On` or `Off`. `pub(crate)` for the
+/// taria tree, as above.
+pub(crate) fn censor_value(app: &App) -> String {
+    if app.censor {
+        "On".to_string()
+    } else {
+        "Off".to_string()
+    }
+}
+
 /// Value shown by the "Capitals" and "Punctuation" rows: the chance as a
 /// whole percent, `25%`. `pub(crate)` for the taria tree, as above.
 pub(crate) fn chance_value(chance: f64) -> String {
@@ -64,10 +74,10 @@ pub fn render(app: &App, frame: &mut Frame, area: Rect) {
         .direction(Direction::Vertical)
         .constraints([
             Constraint::Percentage(30),
-            // Title + blank + 10 rows + blank + hint = 14 lines, plus a
-            // row of slack. Each new row takes a line from that slack, so
-            // grow this with it: a settings screen that silently clips its
-            // "[Esc] Back to menu" hint is worse than a taller box.
+            // Title + blank + 11 rows + blank + hint = 15 lines, which is
+            // exactly this minimum. Each new row grows this with it: a
+            // settings screen that silently clips its "[Esc] Back to menu"
+            // hint is worse than a taller box.
             Constraint::Min(15),
             Constraint::Percentage(30),
         ])
@@ -122,6 +132,8 @@ pub fn render(app: &App, frame: &mut Frame, area: Rect) {
             chance_value(app.punctuation),
             "adjust",
         ),
+        // keybr.com's offensive-word filter for the phonetic model
+        ("Censor              ", censor_value(app), "toggle"),
         (
             "Lesson              ",
             app.lesson_type.label().to_string(),

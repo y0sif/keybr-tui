@@ -62,6 +62,10 @@ fn is_zero(value: &f64) -> bool {
     *value == 0.0
 }
 
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
 /// Serializable error mode for config file.
 #[derive(Debug, Default, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
@@ -145,6 +149,13 @@ pub struct Config {
     )]
     pub punctuation: f64,
 
+    /// Opt-in offensive-word filter on the phonetic model: keybr.com's
+    /// `Censor` with its per-language blacklist. Off by default, and
+    /// omitted at the default so files that never set it save back
+    /// byte-identical.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub censor: bool,
+
     /// Practice language code, one of
     /// [`Language::supported_codes`](crate::engine::Language::supported_codes).
     /// Kept as the raw string so a typo or a language this build does not
@@ -182,6 +193,7 @@ impl Default for Config {
             focus_pattern: None,
             capitals: 0.0,
             punctuation: 0.0,
+            censor: false,
             language: default_language(),
             lesson_type: default_lesson_type(),
         }
@@ -254,6 +266,7 @@ mod tests {
             focus_pattern: None,
             capitals: 0.0,
             punctuation: 0.0,
+            censor: true,
             language: "en".to_string(),
             lesson_type: "numbers".to_string(),
         };
@@ -267,6 +280,7 @@ mod tests {
         assert_eq!(deserialized.alphabet_size, 0.35);
         assert_eq!(deserialized.focus_letter, Some('c'));
         assert_eq!(deserialized.focus_pattern, None);
+        assert!(deserialized.censor);
         assert_eq!(deserialized.lesson_type, "numbers");
     }
 
@@ -423,6 +437,24 @@ mod tests {
         assert!(cfg.natural_words);
         assert_eq!(cfg.daily_goal_minutes, 30);
         assert_eq!(cfg.alphabet_size, 0.0);
+        assert!(!cfg.censor);
+    }
+
+    #[test]
+    fn config_censor_off_is_omitted_and_on_round_trips() {
+        // The byte-identical-files guarantee, same contract as the
+        // fraction keys: off is the default, so the key is not written;
+        // on is written and comes back.
+        let out = toml::to_string_pretty(&Config::default()).unwrap();
+        assert!(!out.contains("censor"), "{out}");
+        let cfg = Config {
+            censor: true,
+            ..Config::default()
+        };
+        let out = toml::to_string_pretty(&cfg).unwrap();
+        assert!(out.contains("censor = true"), "{out}");
+        let back: Config = toml::from_str(&out).unwrap();
+        assert!(back.censor);
     }
 
     #[test]

@@ -1042,6 +1042,7 @@ fn golden_config_toml_full() {
         focus_pattern: Some("-ing".to_string()),
         capitals: 0.3,
         punctuation: 0.15,
+        censor: true,
         language: "tr".to_string(),
         lesson_type: "guided".to_string(),
     };
@@ -1789,6 +1790,7 @@ const CONFIG_TOML_FULL: &[&str] = &[
     "focus_pattern = \"-ing\"",
     "capitals = 0.3",
     "punctuation = 0.15",
+    "censor = true",
     "language = \"tr\"",
     "",
 ];

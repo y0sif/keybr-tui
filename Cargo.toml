@@ -14,6 +14,7 @@ include = [
     "/src/**/*.rs",
     "/data/model-*.data",
     "/data/wordlist-*.txt",
+    "/data/blacklist-*.txt",
     "/data/README.md",
     "/Cargo.toml",
     "/Cargo.lock",

@@ -28,6 +28,7 @@ impl App {
         self.scheduler.alphabet_size = config.alphabet_size;
         self.capitals = config.capitals;
         self.punctuation = config.punctuation;
+        self.censor = config.censor;
         // Re-run the scheduler now that the configured alphabet_size is in
         // place: the constructor ran it with the default (0.0), so letters
         // force-unlocked by alphabet_size are not yet in `active_keys`. This
@@ -239,6 +240,7 @@ impl App {
             focus_pattern,
             capitals: self.capitals,
             punctuation: self.punctuation,
+            censor: self.censor,
             language: self.language.code().to_string(),
             lesson_type: self.lesson_type.config_value().to_string(),
         }
@@ -269,6 +271,20 @@ mod tests {
     use std::path::Path;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
+
+    #[test]
+    fn censor_setting_round_trips_through_apply_and_to_config() {
+        let mut app = App::new();
+        app.apply_config(&Config {
+            censor: true,
+            ..Config::default()
+        });
+        assert!(app.censor);
+        assert!(app.to_config().censor);
+        app.apply_config(&Config::default());
+        assert!(!app.censor);
+        assert!(!app.to_config().censor);
+    }
 
     #[test]
     fn to_config_carries_manual_focus() {
@@ -407,6 +423,7 @@ mod tests {
         en.scheduler.alphabet_size = 0.25;
         en.capitals = 0.3;
         en.punctuation = 0.15;
+        en.censor = true;
         en.lesson_type = LessonType::Numbers;
 
         let de = en.switched_to(Language::German, None);
@@ -420,6 +437,8 @@ mod tests {
         assert_eq!(de.scheduler.alphabet_size, 0.25);
         assert_eq!(de.capitals, 0.3);
         assert_eq!(de.punctuation, 0.15);
+        assert!(de.censor);
+        assert!(de.generator.censor(), "applied, not only stored");
         assert_eq!(de.lesson_type, LessonType::Numbers);
         assert_eq!(de.to_config().lesson_type, "numbers");
         // Applied, not only stored: German's forced letters are unlocked

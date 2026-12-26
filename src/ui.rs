@@ -170,10 +170,13 @@ mod tests {
                 app.screen = AppScreen::Settings;
                 app.lesson_type = lesson_type;
                 app.settings_selection = 2;
-                let mut terminal = Terminal::new(TestBackend::new(120, 14)).expect("terminal");
+                // 15 rows is the shortest settings screen that keeps the
+                // eleven rows, the blank and both hints whole (see the
+                // layout comment in components/settings.rs).
+                let mut terminal = Terminal::new(TestBackend::new(120, 15)).expect("terminal");
                 terminal.draw(|frame| view(&app, frame)).expect("draw");
                 let buffer = terminal.backend().buffer().clone();
-                let rows: Vec<String> = (0..14).map(|y| row_text(&buffer, y)).collect();
+                let rows: Vec<String> = (0..15).map(|y| row_text(&buffer, y)).collect();
                 let case = format!("{language:?} {lesson_type:?}");
 
                 let language_row = rows
@@ -186,7 +189,8 @@ mod tests {
                 );
                 let lesson = format!("Lesson              [  {}  ]", lesson_type.label());
                 assert!(rows[language_row - 1].contains(&lesson), "{case}");
-                assert!(rows[language_row - 2].contains("Punctuation"), "{case}");
+                assert!(rows[language_row - 2].contains("Censor"), "{case}");
+                assert!(rows[language_row - 3].contains("Punctuation"), "{case}");
                 assert!(
                     rows[language_row + 1..]
                         .iter()

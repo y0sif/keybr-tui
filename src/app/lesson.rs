@@ -210,6 +210,7 @@ impl App {
     pub(super) fn apply_text_settings(&mut self) {
         self.generator.set_natural_words(self.natural_words);
         self.generator.set_capitals(self.capitals);
+        self.generator.set_censor(self.censor);
         self.generator.set_punctuation(self.punctuation);
     }
 }

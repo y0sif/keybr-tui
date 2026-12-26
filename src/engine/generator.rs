@@ -30,6 +30,12 @@ pub struct WordGenerator {
     /// Chance, 0.0 to 1.0, that `decorate` adds a punctuation mark to a
     /// word: keybr.com's "Add punctuation characters".
     punctuation: f64,
+    /// Whether blacklisted words are refused (`blacklist`). keybr.com's
+    /// `Censor`, off by default here (see `Config::censor`).
+    censor: bool,
+    /// The language's blacklisted words, from `Language::blacklist`;
+    /// empty when upstream has no list for it.
+    blacklist: HashSet<String>,
 }
 
 const MAX_WORD_LEN: usize = 10;
@@ -76,6 +82,8 @@ impl WordGenerator {
             language,
             capitals: 0.0,
             punctuation: 0.0,
+            censor: false,
+            blacklist: blacklist_words(language),
         }
     }
 
@@ -94,6 +102,8 @@ impl WordGenerator {
             language,
             capitals: 0.0,
             punctuation: 0.0,
+            censor: false,
+            blacklist: blacklist_words(language),
         }
     }
 
@@ -117,10 +127,24 @@ impl WordGenerator {
         self.punctuation = p;
     }
 
+    /// Toggle keybr.com's offensive-word filter: its `Censor` wraps the
+    /// phonetic model and refuses every word on `Language::blacklist`,
+    /// so a refused word is drawn again. Off by default; real dictionary
+    /// words are never refused, as upstream's wordlists are not filtered.
+    pub fn set_censor(&mut self, on: bool) {
+        self.censor = on;
+    }
+
     /// Current natural-words setting.
     #[allow(dead_code)]
     pub fn natural_words(&self) -> bool {
         self.natural_words
+    }
+
+    /// Current offensive-word-filter setting.
+    #[allow(dead_code)]
+    pub fn censor(&self) -> bool {
+        self.censor
     }
 
     /// Read-only view of the embedded dictionary.
@@ -291,6 +315,13 @@ impl WordGenerator {
         }
 
         if word_len < MIN_WORD_LEN {
+            return None;
+        }
+
+        // keybr.com wraps its model in a `Censor` (censor.ts): a
+        // blacklisted word never leaves the model, so here it counts as
+        // one more dead end and the retry loop draws again.
+        if self.censor && self.blacklist.contains(&word) {
             return None;
         }
 
@@ -562,6 +593,18 @@ struct FragmentDraws<'a> {
     reject_duplicates: bool,
 }
 
+/// The language's blacklisted words as a set, one per line of
+/// `Language::blacklist` (empty for the languages upstream has no list
+/// for). Parsed once per generator, next to the dictionary.
+fn blacklist_words(language: Language) -> HashSet<String> {
+    language
+        .blacklist()
+        .lines()
+        .filter(|word| !word.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
 /// The degenerate word for when the phonetic model cannot finish one: the
 /// focused key or first allowed key repeated.
 fn filler_word(filter: &LetterFilter) -> String {
@@ -614,6 +657,84 @@ mod tests {
                 text
             );
         }
+    }
+
+    /// The embedded blacklists, per language and size, pin each
+    /// `blacklist-<code>.txt` file as the day it was fetched: a truncated
+    /// or edited file fails here. The counts and spot checks are keybr.com's
+    /// lists, unscrambled (`data/README.md`).
+    #[test]
+    fn embedded_blacklists_are_keybr_coms() {
+        let counts: [(Language, usize); 10] = [
+            (Language::German, 209),
+            (Language::English, 525),
+            (Language::Spanish, 256),
+            (Language::French, 303),
+            (Language::Italian, 215),
+            (Language::Dutch, 206),
+            (Language::Portuguese, 76),
+            (Language::Russian, 7),
+            (Language::Swedish, 104),
+            (Language::Ukrainian, 6),
+        ];
+        for (language, count) in counts {
+            let words = language.blacklist().lines().filter(|w| !w.is_empty());
+            assert_eq!(words.count(), count, "{language:?}");
+        }
+        // keybr.com ships no list for any other language, British English
+        // included, and none for Turkish: those rows embed the empty string.
+        for &language in Language::ALL {
+            if !counts.iter().any(|(listed, _)| *listed == language) {
+                assert!(language.blacklist().is_empty(), "{language:?}");
+            }
+        }
+        // Words survive the unscrambling, in the language's own letters.
+        let en: HashSet<&str> = Language::English.blacklist().lines().collect();
+        assert!(en.contains("fuck") && en.contains("arse"), "{en:?}");
+        let ru: HashSet<&str> = Language::Russian.blacklist().lines().collect();
+        assert!(ru.contains("хуй"), "{ru:?}");
+    }
+
+    /// With the censor on, no phonetic draw is ever a blacklisted word;
+    /// without it, the same model does produce some, or the assertion on
+    /// the left would be worth nothing.
+    #[test]
+    fn censor_refuses_blacklisted_phonetic_words() {
+        let blocked: HashSet<&str> = Language::English
+            .blacklist()
+            .lines()
+            .filter(|w| !w.is_empty())
+            .collect();
+        let filter = make_filter(Language::English.letters());
+
+        let mut plain = WordGenerator::with_seed(7);
+        plain.set_natural_words(false);
+        let leaks = (0..40_000)
+            .filter(|_| blocked.contains(plain.phonetic_next_word(&filter).as_str()))
+            .count();
+        assert!(leaks > 0, "40k uncensored draws produced no blocked word");
+
+        let mut censored = WordGenerator::with_seed(7);
+        censored.set_natural_words(false);
+        censored.set_censor(true);
+        for _ in 0..40_000 {
+            let word = censored.phonetic_next_word(&filter);
+            assert!(!blocked.contains(word.as_str()), "'{word}' leaked through");
+        }
+    }
+
+    /// The filter is a phonetic-model guard: a censored generator still
+    /// makes every ordinary word, so lessons do not thin out when it is
+    /// on. The same seed and count give the same word count, and a
+    /// fragment fills to length like any other.
+    #[test]
+    fn censor_leaves_the_ordinary_words_alone() {
+        let filter = make_filter(Language::English.letters());
+        let mut censored = WordGenerator::with_seed(9);
+        censored.set_censor(true);
+        let text = censored.generate_fragment(&filter, 100);
+        assert!(text.chars().count() >= 100, "{text}");
+        assert!(text.split(' ').count() >= 10, "{text}");
     }
 
     #[test]

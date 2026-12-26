@@ -18,7 +18,7 @@ use taria_ratatui::taria::{Action, Node, Role};
 use crate::app::{App, AppScreen, ErrorMode};
 use crate::components::progress::{table_keys, tier_for};
 use crate::components::settings::{
-    chance_value, focus_letter_value, focus_pattern_value, unused_row_note,
+    censor_value, chance_value, focus_letter_value, focus_pattern_value, unused_row_note,
 };
 use crate::engine::scheduler::forced_extra_letters;
 use crate::engine::LessonType;
@@ -49,6 +49,7 @@ pub const SETTING_SLUGS: [&str; SETTINGS_COUNT] = [
     "focus-pattern",
     "capitals",
     "punctuation",
+    "censor",
     "lesson",
     "language",
 ];
@@ -267,6 +268,7 @@ fn settings_nodes(app: &App) -> Vec<Node> {
         ("Focus pattern", focus_pattern_value(app)),
         ("Capitals", chance_value(app.capitals)),
         ("Punctuation", chance_value(app.punctuation)),
+        ("Censor", censor_value(app)),
         ("Lesson", app.lesson_type.label().to_string()),
         ("Language", app.language.display_name().to_string()),
     ];

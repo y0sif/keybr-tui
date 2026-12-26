@@ -8,7 +8,7 @@ use super::request_config_save;
 use crate::app::{App, AppScreen, ErrorMode};
 use crate::engine::filter::FocusRule;
 use crate::engine::{Language, LessonType};
-use crate::screens::settings::{LANGUAGE_ROW, LESSON_ROW, SETTINGS_COUNT};
+use crate::screens::settings::{CENSOR_ROW, LANGUAGE_ROW, LESSON_ROW, SETTINGS_COUNT};
 
 /// Index of the current pin inside a `[none] + values` cycle, where 0 is
 /// the "none" slot, plus the index the step lands on. Shared by both
@@ -190,6 +190,13 @@ pub(super) fn handle_settings_key(app: &mut App, key: KeyEvent) {
                     app.punctuation = step_fraction(app.punctuation, false);
                     true
                 }
+                CENSOR_ROW => {
+                    // Toggle the offensive-word filter. Like capitals and
+                    // punctuation, it reaches the generator at the next
+                    // `start_next_lesson`.
+                    app.censor = !app.censor;
+                    true
+                }
                 LESSON_ROW => {
                     // Previous lesson type (the first wraps to the last).
                     step_lesson_type(app, false);
@@ -257,6 +264,12 @@ pub(super) fn handle_settings_key(app: &mut App, key: KeyEvent) {
                     app.punctuation = step_fraction(app.punctuation, true);
                     true
                 }
+                CENSOR_ROW => {
+                    // Toggle the offensive-word filter (Left and Right
+                    // both flip it; there are only two values).
+                    app.censor = !app.censor;
+                    true
+                }
                 LESSON_ROW => {
                     // Next lesson type (the last wraps to the first).
                     step_lesson_type(app, true);
@@ -316,13 +329,14 @@ mod tests {
 
     #[test]
     fn settings_two_value_rows_toggle_both_ways() {
-        // Error mode and the lesson type have two values each: either
-        // arrow flips the row and requests a config save.
+        // Error mode, the censor and the lesson type have two values
+        // each: either arrow flips the row and requests a config save.
         type Flipped = fn(&App) -> bool;
-        let rows: [(&str, usize, Flipped); 2] = [
+        let rows: [(&str, usize, Flipped); 3] = [
             ("error mode", 1, |app| {
                 app.error_mode == ErrorMode::StopOnError
             }),
+            ("censor", CENSOR_ROW, |app| app.censor),
             ("lesson", LESSON_ROW, |app| {
                 app.lesson_type == LessonType::Numbers
             }),

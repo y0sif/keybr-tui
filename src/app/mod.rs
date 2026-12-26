@@ -115,6 +115,10 @@ pub struct App {
     /// Chance, 0.0 to 1.0, that a lesson word gets a punctuation mark
     /// (keybr's "Add punctuation characters").
     pub punctuation: f64,
+    /// Whether the generator refuses phonetic words on keybr.com's
+    /// blacklist (its `Censor`). Off unless config or Settings says
+    /// otherwise; handed to the generator with the other text settings.
+    pub censor: bool,
     /// User-pinned focus rule (keybr's manual lesson focus, widened to
     /// cover combination drills). Overrides the scheduler's auto pick at
     /// generation time only: scheduler logic, stats recording, and unlock
@@ -329,6 +333,7 @@ impl App {
             alphabet_size: 0.0,
             capitals: 0.0,
             punctuation: 0.0,
+            censor: false,
             manual_focus: None,
             foreign_focus_letter: None,
             foreign_focus_pattern: None,

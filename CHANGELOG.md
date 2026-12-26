@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A "Censor" setting, off by default: with it on, phonetic pseudo-words on
+  keybr.com's offensive-word list never appear in lessons, as on keybr.com
+  itself. The Settings screen gets a row and `config.toml` a `censor` key;
+  the lists ship for the ten languages keybr.com publishes them for, and
+  real dictionary words are never filtered.
+
 ## [0.4.0] - 2026-12-19
 
 ### Added
