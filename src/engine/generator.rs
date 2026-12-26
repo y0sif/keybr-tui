@@ -16,6 +16,9 @@ use super::transition::TransitionTable;
 pub struct WordGenerator {
     rng: SimpleRng,
     table: TransitionTable,
+    /// The model's own word-start prefixes, picked from to seed a focused
+    /// word (see `PrefixList`). Built once from `table`.
+    prefixes: PrefixList,
     dictionary: Dictionary,
     /// When true, a lesson draws from a pool of real dictionary words
     /// that fit the filter, padded with phonetic words when too few do
@@ -68,9 +71,12 @@ impl WordGenerator {
 
     /// A generator drawing on `language`'s phonetic model and word list.
     pub fn for_language(language: Language) -> Self {
+        let table = TransitionTable::for_language(language);
+        let prefixes = PrefixList::build(&table);
         Self {
             rng: SimpleRng::new(),
-            table: TransitionTable::for_language(language),
+            table,
+            prefixes,
             dictionary: Dictionary::for_language(language),
             natural_words: true,
             language,
@@ -86,9 +92,12 @@ impl WordGenerator {
 
     #[cfg(test)]
     pub fn with_seed_for(seed: u32, language: Language) -> Self {
+        let table = TransitionTable::for_language(language);
+        let prefixes = PrefixList::build(&table);
         Self {
             rng: SimpleRng::with_seed(seed),
-            table: TransitionTable::for_language(language),
+            table,
+            prefixes,
             dictionary: Dictionary::for_language(language),
             natural_words: true,
             language,
@@ -214,7 +223,9 @@ impl WordGenerator {
     /// `try_phonetic_word` instead, which has no filler.
     ///
     /// Algorithm (matching keybr.com):
-    /// 1. If there's a focused key, find a 1 to 3 char prefix containing it.
+    /// 1. If there's a focused key, seed the word with one of the model's
+    ///    own word-start prefixes that end in it (see `PrefixList`), or
+    ///    with the key alone when no prefix fits the filter.
     /// 2. Otherwise seed with three spaces (word boundary history).
     /// 3. At each step: look up the order-4 segment for the last 3 chars,
     ///    filter to allowed alphabet indices.
@@ -244,7 +255,7 @@ impl WordGenerator {
         let mut history: [usize; HISTORY_LEN] = [TransitionTable::SPACE; HISTORY_LEN];
 
         if let Some(FocusRule::Key(focused)) = filter.focused {
-            let prefix = self.find_prefix_with_key(filter, focused);
+            let prefix = self.pick_prefix(filter, focused);
             for c in prefix.chars() {
                 word.push(c);
                 word_len += 1;
@@ -297,69 +308,18 @@ impl WordGenerator {
         Some(word)
     }
 
-    /// Find a 1 to 3 char prefix containing the focused key.
-    ///
-    /// We bias toward prefixes of length 3 because the order-4 model
-    /// needs three characters of history before its conditioning is
-    /// fully informative. The prefix is composed by walking the chain
-    /// forward from the word-boundary history `[' ', ' ', ' ']`,
-    /// weighting candidates that can reach the focused key.
-    fn find_prefix_with_key(&mut self, filter: &LetterFilter, focused: char) -> String {
-        // Strategy: pick a prefix length (1 to 3), then sample chars
-        // forward respecting the filter, with a slight bias to make
-        // sure the focused key appears.
-
-        let prefix_len = 1 + (self.rng.next_bounded(3) as usize); // 1..=3
-        let space = TransitionTable::SPACE;
-        let mut history: [usize; HISTORY_LEN] = [space; HISTORY_LEN];
-        let mut prefix = String::with_capacity(prefix_len);
-
-        // We need the focused key to appear at least once in the prefix.
-        // Plant it at a random position, then sample the rest.
-        let focused_position = self.rng.next_bounded(prefix_len as u32) as usize;
-
-        for pos in 0..prefix_len {
-            if pos == focused_position {
-                // Place the focused key here.
-                prefix.push(focused);
-                if let Some(idx) = self.table.char_to_idx(focused) {
-                    history.copy_within(1.., 0);
-                    history[HISTORY_LEN - 1] = idx;
-                }
-                continue;
+    /// Seed for a focused word: one of `PrefixList`'s candidates, picked
+    /// with a uniform draw like keybr.com's `randomSample`, or the focused
+    /// key alone when the model has no fitting prefix (upstream's
+    /// `Prefix([focusedCodePoint])` fallback). A fresh prefix is picked
+    /// for every attempt, as `retry()` re-draws on keybr.com.
+    fn pick_prefix(&mut self, filter: &LetterFilter, focused: char) -> String {
+        match self.prefixes.candidates(&self.table, filter, focused) {
+            Some(candidates) => {
+                candidates[self.rng.next_bounded(candidates.len() as u32) as usize].to_string()
             }
-
-            // Sample from the segment, refusing space (we don't want a
-            // word boundary inside our prefix).
-            let seg = self.table.segment(&history);
-            let mut candidates: Vec<(char, u32)> = Vec::with_capacity(seg.len());
-            for (i, &freq_val) in seg.iter().enumerate() {
-                if freq_val == 0 || i == space {
-                    continue;
-                }
-                let c = self.table.idx_to_char(i);
-                if filter.is_allowed(c) {
-                    candidates.push((c, freq_val as u32));
-                }
-            }
-            if candidates.is_empty() {
-                // Fall back to the focused key if we can't sample.
-                prefix.push(focused);
-                if let Some(idx) = self.table.char_to_idx(focused) {
-                    history.copy_within(1.., 0);
-                    history[HISTORY_LEN - 1] = idx;
-                }
-            } else {
-                let c = self.weighted_sample(&candidates);
-                prefix.push(c);
-                if let Some(idx) = self.table.char_to_idx(c) {
-                    history.copy_within(1.., 0);
-                    history[HISTORY_LEN - 1] = idx;
-                }
-            }
+            None => focused.to_string(),
         }
-
-        prefix
     }
 
     /// Sample the next character given the order-4 history, respecting the filter.
@@ -545,6 +505,93 @@ impl WordGenerator {
     /// generator's PRNG like every other lesson.
     pub fn generate_numbers(&mut self) -> String {
         numbers_lesson(&mut self.rng)
+    }
+}
+
+/// The model's own word-start prefixes: keybr.com's `PrefixList`
+/// (`packages/keybr-phonetic-model/lib/phoneticmodel.ts`).
+///
+/// Built by walking the order-4 chain forward from the word-boundary
+/// history, at most `MIN_WORD_LEN` characters deep, taking at each step
+/// every letter the model gives a non-zero frequency (space excluded: a
+/// prefix never crosses a word boundary). Every prefix reached is filed
+/// under its last character, so a focused key can only ever seed a word
+/// with letters the model itself puts at a word start — unlike planting
+/// the key after arbitrarily sampled letters.
+///
+/// Upstream files each prefix into that bucket once per distinct letter
+/// it contains (`for (const index of new Set(word))` in its
+/// constructor), so a prefix with three distinct letters is three times
+/// as likely to be sampled as one that repeats a letter. That weighting
+/// is a property of the current upstream behaviour and is replicated
+/// here; `randomSample` over the duplicated list is what a focused word
+/// draws from.
+struct PrefixList {
+    /// Bucket per alphabet index: every prefix ending in that letter.
+    by_last_char: Vec<Vec<Box<str>>>,
+}
+
+impl PrefixList {
+    /// Walk `table` the way upstream's constructor walks it.
+    fn build(table: &TransitionTable) -> Self {
+        let mut by_last_char = vec![Vec::new(); table.alphabet_size()];
+        Self::walk(
+            table,
+            &[TransitionTable::SPACE; HISTORY_LEN],
+            &mut String::new(),
+            &mut by_last_char,
+        );
+        Self { by_last_char }
+    }
+
+    /// One level of the walk: `history` holds the last `HISTORY_LEN`
+    /// letters of `word` (space-padded at a word start).
+    fn walk(
+        table: &TransitionTable,
+        history: &[usize; HISTORY_LEN],
+        word: &mut String,
+        by_last_char: &mut [Vec<Box<str>>],
+    ) {
+        for (i, &freq) in table.segment(history).iter().enumerate() {
+            if freq == 0 || i == TransitionTable::SPACE {
+                continue;
+            }
+            let c = table.idx_to_char(i);
+            // Upstream's duplicate count: one entry per distinct letter.
+            let distinct = word
+                .chars()
+                .filter(|&other| other != c)
+                .collect::<HashSet<char>>()
+                .len()
+                + 1;
+            word.push(c);
+            by_last_char[i].extend(std::iter::repeat_with(|| word.as_str().into()).take(distinct));
+            if word.chars().count() < MIN_WORD_LEN {
+                let mut next = *history;
+                next.copy_within(1.., 0);
+                next[HISTORY_LEN - 1] = i;
+                Self::walk(table, &next, word, by_last_char);
+            }
+            word.pop();
+        }
+    }
+
+    /// keybr.com's `findPrefixes`: the prefixes ending in `focused` whose
+    /// letters all pass `filter`, or `None` when none fit (and no model
+    /// prefix can seed the word at all).
+    fn candidates<'a>(
+        &'a self,
+        table: &TransitionTable,
+        filter: &LetterFilter,
+        focused: char,
+    ) -> Option<Vec<&'a str>> {
+        let bucket = &self.by_last_char[table.char_to_idx(focused)?];
+        let fitting: Vec<&str> = bucket
+            .iter()
+            .map(Box::<str>::as_ref)
+            .filter(|prefix| prefix.chars().all(|c| filter.is_allowed(c)))
+            .collect();
+        (!fitting.is_empty()).then_some(fitting)
     }
 }
 
@@ -1015,6 +1062,126 @@ mod tests {
                     ch
                 );
             }
+        }
+    }
+
+    /// The first `MIN_WORD_LEN` characters of every focused phonetic word
+    /// are a word start the model itself can read: each of them has a
+    /// non-zero frequency in the segment following its predecessors. The
+    /// old prefix sampler planted the focused key after arbitrarily
+    /// sampled letters, so words could open on sequences the model
+    /// assigns zero probability; this is the property the fix buys.
+    fn assert_focused_words_read_like_the_model(lang: Language, keys: &[char], focused: char) {
+        for seed in [1u32, 42, 7777] {
+            let filter = make_filter_focused(keys, focused);
+            let mut gen = WordGenerator::with_seed_for(seed, lang);
+            gen.set_natural_words(false);
+            for _ in 0..200 {
+                let word = gen.phonetic_next_word(&filter);
+                // The dead-end filler is one letter repeated; it is not
+                // what the prefix seeding is about.
+                if word.chars().all(|c| c == word.chars().next().unwrap()) {
+                    continue;
+                }
+                let mut history = [TransitionTable::SPACE; HISTORY_LEN];
+                for c in word.chars().take(MIN_WORD_LEN) {
+                    let i = gen
+                        .table
+                        .char_to_idx(c)
+                        .unwrap_or_else(|| panic!("{lang:?}: '{c}' outside the model"));
+                    assert_ne!(
+                        gen.table.segment(&history)[i],
+                        0,
+                        "seed {seed}: '{word}' opens with a letter the model cannot read at that position"
+                    );
+                    history.copy_within(1.., 0);
+                    history[HISTORY_LEN - 1] = i;
+                }
+                assert!(word.contains(focused), "seed {seed}: '{word}'");
+            }
+        }
+    }
+
+    #[test]
+    fn focused_words_start_from_letters_the_model_can_read() {
+        assert_focused_words_read_like_the_model(
+            Language::English,
+            Language::English.letters(),
+            'e',
+        );
+        // Turkish at eight letters, where the issue says the old sampler
+        // wrote "unu unun": the padding words must start on real Turkish
+        // word starts.
+        assert_focused_words_read_like_the_model(
+            Language::Turkish,
+            &unlocked(Language::Turkish, 8),
+            'u',
+        );
+        // A small early alphabet behaves the same.
+        assert_focused_words_read_like_the_model(
+            Language::Greek,
+            &unlocked(Language::Greek, 6),
+            'ε',
+        );
+    }
+
+    #[test]
+    fn the_prefix_list_holds_the_models_own_word_starts() {
+        let gen = WordGenerator::with_seed(7);
+        let table = &gen.table;
+        let mut prefixes = 0usize;
+        for (i, bucket) in gen.prefixes.by_last_char.iter().enumerate() {
+            let last = table.idx_to_char(i);
+            for prefix in bucket {
+                prefixes += 1;
+                assert!(
+                    !prefix.is_empty() && prefix.chars().count() <= MIN_WORD_LEN,
+                    "'{prefix}' outside 1..={MIN_WORD_LEN}"
+                );
+                assert!(!prefix.contains(' '), "'{prefix}' crosses a word boundary");
+                assert_eq!(
+                    prefix.chars().last(),
+                    Some(last),
+                    "'{prefix}' bucketed wrong"
+                );
+                // Reachable from a word start, letter by letter.
+                let mut history = [TransitionTable::SPACE; HISTORY_LEN];
+                for c in prefix.chars() {
+                    let j = table.char_to_idx(c).expect("model letter");
+                    assert_ne!(
+                        table.segment(&history)[j],
+                        0,
+                        "'{prefix}' not model-reachable"
+                    );
+                    history.copy_within(1.., 0);
+                    history[HISTORY_LEN - 1] = j;
+                }
+                // Filed once per distinct letter, upstream's weighting.
+                let distinct: HashSet<char> = prefix.chars().collect();
+                let copies = bucket.iter().filter(|other| *other == prefix).count();
+                assert_eq!(
+                    copies,
+                    distinct.len(),
+                    "'{prefix}' copies in '{}'-bucket",
+                    last
+                );
+            }
+        }
+        assert!(
+            prefixes > 1000,
+            "prefix list suspiciously small: {prefixes}"
+        );
+    }
+
+    #[test]
+    fn pick_prefix_refuses_unfitting_letters_and_falls_back_to_the_key() {
+        let mut gen = WordGenerator::with_seed(1);
+        let filter = make_filter_focused(&['q', 'z'], 'q');
+        // No English prefix ending in 'q' is spellable from 'q' and 'z'
+        // alone; the fallback is the focused key itself, exactly one
+        // character, as upstream's `Prefix([focusedCodePoint])`.
+        for _ in 0..20 {
+            assert_eq!(gen.pick_prefix(&filter, 'q'), "q");
         }
     }
 
