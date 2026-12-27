@@ -88,21 +88,32 @@ mod tests {
     use super::*;
 
     #[test]
-    fn cursor_preserves_default_and_uses_other_theme_colors() {
+    fn typing_highlights_and_cursor_follow_the_theme() {
         let mut app = App::new();
-        app.generated_text = "x".to_string();
-        app.cursor_pos = 0;
+        app.generated_text = "abcde".to_string();
+        app.error_positions.insert(1);
+        app.recovered_positions.insert(2);
+        app.cursor_pos = 3;
 
         for &theme in Theme::ALL {
             app.theme = theme;
+            let colors = palette(theme);
             let spans = build_spans(&app);
-            let style = spans[0].style;
-            assert!(style.add_modifier.contains(Modifier::REVERSED));
+            for (index, state, color) in [
+                (0, "correct", colors.success),
+                (1, "error", colors.error),
+                (2, "recovered", colors.warning),
+                (4, "upcoming", colors.dim),
+            ] {
+                assert_eq!(spans[index].style.fg, Some(color), "{theme:?} {state}");
+            }
+
+            let style = spans[app.cursor_pos].style;
+            assert!(style.add_modifier.contains(Modifier::REVERSED), "{theme:?}");
             if theme == Theme::Default {
                 assert_eq!(style.fg, None, "Default keeps the terminal foreground");
                 assert_eq!(style.bg, None, "Default keeps the terminal background");
             } else {
-                let colors = palette(theme);
                 assert_eq!(style.fg, Some(colors.text), "{theme:?}");
                 assert_eq!(style.bg, Some(colors.background), "{theme:?}");
             }

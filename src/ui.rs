@@ -84,7 +84,7 @@ mod tests {
     use crate::engine::{Language, LessonType, TextType};
     use crate::events::AppEvent;
     use crate::metrics::KeyStats;
-    use crate::screens::settings::THEME_ROW;
+    use crate::screens::settings::{LANGUAGE_ROW, THEME_ROW};
     use crate::update::update;
     use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     use ratatui::{
@@ -103,7 +103,11 @@ mod tests {
 
     /// Render `app`'s screen into a `width` x 30 buffer.
     fn draw(app: &App, width: u16) -> Buffer {
-        let mut terminal = Terminal::new(TestBackend::new(width, 30)).expect("terminal");
+        draw_at(app, width, 30)
+    }
+
+    fn draw_at(app: &App, width: u16, height: u16) -> Buffer {
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).expect("terminal");
         terminal.draw(|frame| view(app, frame)).expect("draw");
         terminal.backend().buffer().clone()
     }
@@ -180,13 +184,27 @@ mod tests {
         }
     }
 
-    /// On a short terminal the settings box still holds every row, the
-    /// Lesson, Theme and then Language rows with their values, the live
-    /// palette and the hint below. The selected row is white, and dark gray
-    /// where it does not apply to the lesson type; every such row's hint
-    /// says so.
+    /// Settings keeps the selection visible even when the rows must scroll.
+    /// At 14 lines the whole list, preview and hint fit without blank lines.
     #[test]
-    fn short_terminal_settings_keep_all_rows_the_preview_and_the_hint() {
+    fn short_terminal_settings_keep_the_selection_visible() {
+        let mut app = App::new();
+        app.screen = AppScreen::Settings;
+        for (height, selection, marker) in [
+            (18, LANGUAGE_ROW, "> Language"),
+            (12, LANGUAGE_ROW, "> Language"),
+            (6, THEME_ROW, "> Theme"),
+            (1, LANGUAGE_ROW, "> Language"),
+            (1, 0, "> Target WPM"),
+        ] {
+            app.settings_selection = selection;
+            let buffer = draw_at(&app, 120, height);
+            assert!(
+                (0..height).any(|y| row_text(&buffer, y).contains(marker)),
+                "{height} lines: missing {marker}"
+            );
+        }
+
         for &language in Language::ALL {
             // (lesson type, the selected Fragment Length row's color, hint)
             for (lesson_type, fg, hint) in [
@@ -202,10 +220,8 @@ mod tests {
                 app.screen = AppScreen::Settings;
                 app.lesson_type = lesson_type;
                 app.settings_selection = 2;
-                let mut terminal = Terminal::new(TestBackend::new(120, 18)).expect("terminal");
-                terminal.draw(|frame| view(&app, frame)).expect("draw");
-                let buffer = terminal.backend().buffer().clone();
-                let rows: Vec<String> = (0..18).map(|y| row_text(&buffer, y)).collect();
+                let buffer = draw_at(&app, 120, 14);
+                let rows: Vec<String> = (0..14).map(|y| row_text(&buffer, y)).collect();
                 let case = format!("{language:?} {lesson_type:?}");
 
                 let language_row = rows

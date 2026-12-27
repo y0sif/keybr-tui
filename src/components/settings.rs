@@ -100,28 +100,31 @@ pub fn render(app: &App, frame: &mut Frame, area: Rect) {
         .direction(Direction::Vertical)
         .constraints([
             Constraint::Percentage(30),
-            // Title + blank + 11 rows + blank + palette + blank + hint =
-            // 17 lines, plus a row of slack. Each new row takes a line from
-            // that slack, so grow this with it: a settings screen that
-            // silently clips its "[Esc] Back to menu" hint is worse than a
-            // taller box.
-            Constraint::Min(18),
+            // Title, preview, hint, three gaps and one line of slack.
+            Constraint::Min(SETTINGS_COUNT as u16 + 7),
             Constraint::Percentage(30),
         ])
         .split(area);
 
     let inner = centered_rect(v_chunks[1], 60);
 
+    // Give controls priority. If even those do not fit, scroll just
+    // enough to keep the selected row visible.
+    let height = usize::from(inner.height);
+    let first = (app.settings_selection + 1).saturating_sub(height);
+    let spare = height.saturating_sub(SETTINGS_COUNT);
     let mut lines: Vec<Line> = Vec::new();
-
-    // Title
-    lines.push(Line::from(Span::styled(
-        "Settings",
-        Style::default()
-            .fg(colors.text)
-            .add_modifier(Modifier::BOLD),
-    )));
-    lines.push(Line::from(""));
+    if spare >= 3 {
+        lines.push(Line::from(Span::styled(
+            "Settings",
+            Style::default()
+                .fg(colors.text)
+                .add_modifier(Modifier::BOLD),
+        )));
+    }
+    if spare >= 4 {
+        lines.push(Line::from(""));
+    }
 
     let mode_label = match app.error_mode {
         ErrorMode::ForgiveMistakes => "Forgive Mistakes",
@@ -176,7 +179,7 @@ pub fn render(app: &App, frame: &mut Frame, area: Rect) {
             "switch",
         ),
     ];
-    for (row, (label, value, verb)) in rows.into_iter().enumerate() {
+    for (row, (label, value, verb)) in rows.into_iter().enumerate().skip(first) {
         let selected = app.settings_selection == row;
         let applies = row_applies(row, app.lesson_type);
         // The selected row uses the theme's text color and is bold. A row
@@ -205,13 +208,21 @@ pub fn render(app: &App, frame: &mut Frame, area: Rect) {
         ]));
     }
 
-    lines.push(Line::from(""));
-    lines.push(palette_preview(app));
-    lines.push(Line::from(""));
-    lines.push(Line::from(Span::styled(
-        "[Esc] Back to menu",
-        Style::default().fg(colors.dim),
-    )));
+    if spare >= 5 {
+        lines.push(Line::from(""));
+    }
+    if spare >= 1 {
+        lines.push(palette_preview(app));
+    }
+    if spare >= 6 {
+        lines.push(Line::from(""));
+    }
+    if spare >= 2 {
+        lines.push(Line::from(Span::styled(
+            "[Esc] Back to menu",
+            Style::default().fg(colors.dim),
+        )));
+    }
 
     let para = Paragraph::new(Text::from(lines)).alignment(Alignment::Center);
     frame.render_widget(para, inner);
