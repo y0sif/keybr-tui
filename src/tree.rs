@@ -50,6 +50,7 @@ pub const SETTING_SLUGS: [&str; SETTINGS_COUNT] = [
     "capitals",
     "punctuation",
     "lesson",
+    "theme",
     "language",
 ];
 
@@ -268,6 +269,7 @@ fn settings_nodes(app: &App) -> Vec<Node> {
         ("Capitals", chance_value(app.capitals)),
         ("Punctuation", chance_value(app.punctuation)),
         ("Lesson", app.lesson_type.label().to_string()),
+        ("Theme", app.theme.label().to_string()),
         ("Language", app.language.display_name().to_string()),
     ];
     let children = rows.into_iter().enumerate().map(|(i, (label, value))| {
@@ -513,6 +515,7 @@ mod tests {
                 ("setting-capitals", "25%", false),
                 ("setting-punctuation", "5%", false),
                 ("setting-lesson", lesson_type.label(), true),
+                ("setting-theme", "Default", true),
                 ("setting-language", "English", true),
             ];
             for (id, value, numbers_uses) in expect {
