@@ -61,21 +61,21 @@ pub(crate) fn palette(theme: Theme) -> Palette {
             heatmap_text: Color::Black,
         },
         Theme::Ocean => Palette {
-            background: Color::Blue,
-            text: Color::White,
-            dim: Color::LightBlue,
+            background: Color::Reset,
+            text: Color::LightBlue,
+            dim: Color::LightCyan,
             success: Color::LightGreen,
             warning: Color::LightYellow,
             error: Color::LightRed,
-            heatmap_locked: Color::DarkGray,
+            heatmap_locked: Color::Gray,
             heatmap: [
-                Color::Red,
-                Color::Magenta,
-                Color::Blue,
-                Color::Cyan,
-                Color::Green,
+                Color::LightRed,
+                Color::LightMagenta,
+                Color::LightBlue,
+                Color::LightCyan,
+                Color::LightGreen,
             ],
-            heatmap_text: Color::White,
+            heatmap_text: Color::Black,
         },
         Theme::Forest => Palette {
             background: Color::DarkGray,
@@ -104,6 +104,9 @@ mod tests {
 
     #[test]
     fn every_theme_has_its_own_palette_and_gradient() {
+        for theme in [Theme::Default, Theme::Ocean] {
+            assert_eq!(palette(theme).background, Color::Reset, "{theme:?}");
+        }
         let palettes: Vec<Palette> = Theme::ALL.iter().copied().map(palette).collect();
         let gradients: HashSet<String> = palettes
             .iter()
