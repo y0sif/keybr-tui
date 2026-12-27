@@ -601,45 +601,6 @@ mod tests {
         assert_eq!(cfg.focus_pattern, None);
     }
 
-    // --- Theme row ---
-
-    #[test]
-    fn theme_row_cycles_in_both_directions_and_saves_every_step() {
-        let mut app = App::new();
-        app.screen = AppScreen::Settings;
-        app.settings_selection = THEME_ROW;
-
-        for expected in Theme::ALL[1..]
-            .iter()
-            .chain(std::iter::once(&Theme::Default))
-            .copied()
-        {
-            app.pending_config_save = false;
-            update(&mut app, AppEvent::Key(make_key(KeyCode::Right)));
-            assert_eq!(app.theme, expected);
-            assert!(app.pending_config_save, "Right to {expected:?} must save");
-            assert_eq!(app.to_config().theme, expected.config_value());
-        }
-
-        for expected in Theme::ALL[1..]
-            .iter()
-            .rev()
-            .chain(std::iter::once(&Theme::Default))
-            .copied()
-        {
-            app.pending_config_save = false;
-            update(&mut app, AppEvent::Key(make_key(KeyCode::Left)));
-            assert_eq!(app.theme, expected);
-            assert!(app.pending_config_save, "Left to {expected:?} must save");
-            assert_eq!(app.to_config().theme, expected.config_value());
-        }
-
-        app.pending_config_save = false;
-        update(&mut app, AppEvent::Key(make_key(KeyCode::Enter)));
-        assert_eq!(app.theme, Theme::Default);
-        assert!(!app.pending_config_save, "Enter does not adjust this row");
-    }
-
     // --- Language row ---
 
     /// An App practicing `language`, parked on the Settings language row.

@@ -369,56 +369,38 @@ mod tests {
     }
 
     #[test]
-    fn swiping_the_theme_row_restyles_settings_on_every_step() {
+    fn theme_row_restyles_settings_and_saves_every_step() {
         let mut app = App::new();
         app.screen = AppScreen::Settings;
         app.settings_selection = THEME_ROW;
         let initial = style_signature(&draw(&app, 120));
         let mut previous = initial.clone();
+        let press = |key| AppEvent::Key(KeyEvent::new(key, KeyModifiers::NONE));
 
-        // Visit every other theme, then wrap back to Default. Comparing
-        // styles rather than text proves each arrow press is visible even
-        // though the row's label also changes.
-        for expected in Theme::ALL[1..]
-            .iter()
-            .chain(std::iter::once(&Theme::Default))
-        {
-            update(
-                &mut app,
-                AppEvent::Key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE)),
-            );
-            assert_eq!(app.theme, *expected);
-            assert!(app.pending_config_save);
-            app.pending_config_save = false;
-            let current = style_signature(&draw(&app, 120));
-            assert_ne!(previous, current, "Right must restyle to {expected:?}");
-            previous = current;
+        for key in [KeyCode::Right, KeyCode::Left] {
+            let mut cycle = Theme::ALL[1..].to_vec();
+            if key == KeyCode::Left {
+                cycle.reverse();
+            }
+            cycle.push(Theme::Default);
+            for expected in cycle {
+                let case = format!("{key:?} to {expected:?}");
+                app.pending_config_save = false;
+                update(&mut app, press(key));
+                assert_eq!(app.theme, expected, "{case}");
+                assert!(app.pending_config_save, "{case} must save");
+                assert_eq!(app.to_config().theme, expected.config_value(), "{case}");
+                let current = style_signature(&draw(&app, 120));
+                assert_ne!(previous, current, "{case} must restyle Settings");
+                previous = current;
+            }
+            assert_eq!(previous, initial, "{key:?} must restore the original style");
         }
-        assert_eq!(
-            previous, initial,
-            "a full cycle returns to the first screen"
-        );
 
-        for expected in Theme::ALL[1..]
-            .iter()
-            .rev()
-            .chain(std::iter::once(&Theme::Default))
-        {
-            update(
-                &mut app,
-                AppEvent::Key(KeyEvent::new(KeyCode::Left, KeyModifiers::NONE)),
-            );
-            assert_eq!(app.theme, *expected);
-            assert!(app.pending_config_save);
-            app.pending_config_save = false;
-            let current = style_signature(&draw(&app, 120));
-            assert_ne!(previous, current, "Left must restyle to {expected:?}");
-            previous = current;
-        }
-        assert_eq!(
-            previous, initial,
-            "swiping back returns to the first screen"
-        );
+        app.pending_config_save = false;
+        update(&mut app, press(KeyCode::Enter));
+        assert_eq!(app.theme, Theme::Default);
+        assert!(!app.pending_config_save, "Enter does not adjust this row");
     }
 
     #[test]

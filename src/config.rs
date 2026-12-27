@@ -550,30 +550,39 @@ mod tests {
     fn every_theme_round_trips_through_config_toml() {
         let dir = TestDir::new("config-themes");
         let path = dir.path().join("config.toml");
-        for &theme in Theme::ALL {
+        let cases = [
+            (Theme::Default, "default"),
+            (Theme::Midnight, "midnight"),
+            (Theme::Ocean, "ocean"),
+            (Theme::Forest, "forest"),
+        ];
+        assert_eq!(Theme::ALL, &cases.map(|(theme, _)| theme));
+        for (theme, value) in cases {
+            assert_eq!(Theme::from_config(value), Some(theme), "{value}");
             let cfg = Config {
-                theme: theme.config_value().to_string(),
+                theme: value.to_string(),
                 ..Config::default()
             };
-            let out = cfg.to_toml().unwrap();
+            let out = cfg.to_toml().unwrap_or_else(|err| panic!("{value}: {err}"));
             if theme == Theme::Default {
                 assert!(!out.contains("theme"), "Default stays omitted: {out}");
             } else {
                 assert!(
-                    out.contains(&format!("theme = \"{}\"", theme.config_value())),
-                    "{out}"
+                    out.contains(&format!("theme = \"{value}\"")),
+                    "{value}: {out}"
                 );
             }
 
-            cfg.save_to(&path).unwrap();
+            cfg.save_to(&path)
+                .unwrap_or_else(|err| panic!("{value}: {err}"));
             let Loaded::Found(back) = Config::load_from(&path) else {
                 panic!("expected the saved {theme:?} config back");
             };
-            assert_eq!(back.theme, theme.config_value());
+            assert_eq!(back.theme, value, "{theme:?}");
             let mut app = crate::app::App::new();
             app.apply_config(&back);
-            assert_eq!(app.theme, theme);
-            assert_eq!(app.to_config().theme, theme.config_value());
+            assert_eq!(app.theme, theme, "{value}");
+            assert_eq!(app.to_config().theme, value, "{theme:?}");
         }
     }
 
