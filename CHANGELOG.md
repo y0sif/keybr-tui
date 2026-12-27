@@ -9,12 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Words focused on one letter now open on prefixes the phonetic model
-  itself puts at a word start, as keybr.com does, instead of a key planted
-  after arbitrarily sampled letters. Early lessons in Czech, Slovenian,
-  Turkish and other scripts read far more like the language: a fresh
-  profile no longer leans on shapes like "unu unun" or words that begin
-  with letters the model never uses to open one.
+- Guided lessons use the language's phonetic model to pick word beginnings
+  containing the focus letter. When every start stalls and no words are
+  available, lessons can use three-letter endings from the same model.
 
 ## [0.4.0] - 2026-12-19
 
