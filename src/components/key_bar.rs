@@ -6,31 +6,32 @@ use ratatui::{
     Frame,
 };
 
+use super::theme::{palette, Palette};
 use crate::app::App;
 use crate::engine::Language;
 
 /// Map a key's best confidence (and unlock state) to a gradient color.
 ///
-/// - `>= 1.00`            -> Green        (learned)
-/// - `>= 0.75`            -> LightGreen   (strong)
-/// - `>= 0.50`            -> Yellow       (progressing)
-/// - `>= 0.25`            -> LightRed     (early)
-/// - `< 0.25`, active     -> Red          (struggling / unpracticed)
-/// - inactive (locked)    -> DarkGray
-pub fn color_for(best_conf: f64, is_active: bool) -> Color {
+/// - `>= 1.00`            -> gradient[4]  (learned)
+/// - `>= 0.75`            -> gradient[3]  (strong)
+/// - `>= 0.50`            -> gradient[2]  (progressing)
+/// - `>= 0.25`            -> gradient[1]  (early)
+/// - `< 0.25`, active     -> gradient[0]  (struggling / unpracticed)
+/// - inactive (locked)    -> the theme's locked color
+pub fn color_for(palette: &Palette, best_conf: f64, is_active: bool) -> Color {
     if !is_active {
-        return Color::DarkGray;
+        return palette.heatmap_locked;
     }
     if best_conf >= 1.0 {
-        Color::Green
+        palette.heatmap[4]
     } else if best_conf >= 0.75 {
-        Color::LightGreen
+        palette.heatmap[3]
     } else if best_conf >= 0.5 {
-        Color::Yellow
+        palette.heatmap[2]
     } else if best_conf >= 0.25 {
-        Color::LightRed
+        palette.heatmap[1]
     } else {
-        Color::Red
+        palette.heatmap[0]
     }
 }
 
@@ -41,14 +42,14 @@ pub const TILE_WIDTH: u16 = 3;
 
 /// Build the 3-cell tile for a single key — `" X "` with a real
 /// terminal background color so the letter sits centered inside the
-/// colored block. Background colors are intentionally scoped to the
-/// heatmap only — the typing area still defers to the terminal
-/// background per the brand rule.
+/// colored block. The root view paints the app background; tile backgrounds
+/// are scoped to the heatmap and the Settings palette preview.
 ///
 /// Always three spans (pad, letter, pad) and `TILE_WIDTH` cells: the one
 /// two-cell label, Armenian `ԵՎ`, gets a single pad cell after it, so the
 /// row math in `rows_for` holds for every language.
 pub fn key_tile_spans(
+    palette: &Palette,
     language: Language,
     key: char,
     best_conf: f64,
@@ -56,11 +57,9 @@ pub fn key_tile_spans(
     is_focused: bool,
     is_pinned: bool,
 ) -> Vec<Span<'static>> {
-    let bg = color_for(best_conf, is_active);
+    let bg = color_for(palette, best_conf, is_active);
     let letter = language.upper(key);
-    // White foreground reads well against every ANSI color used by
-    // `color_for` (green, light-green, yellow, light-red, red, dark-gray).
-    let mut style = Style::default().bg(bg).fg(Color::White);
+    let mut style = Style::default().bg(bg).fg(palette.heatmap_text);
     if is_focused {
         style = style
             .add_modifier(Modifier::BOLD)
@@ -97,6 +96,7 @@ pub fn rows_for(letter_count: usize, available_width: u16) -> u16 {
 }
 
 pub fn render(app: &App, frame: &mut Frame, area: Rect) {
+    let colors = palette(app.theme);
     // Every letter the focus rule involves lights up, so a combination
     // drill highlights both halves of its reach and a single-key focus
     // stays the one-tile case it always was. A Numbers lesson has no focus.
@@ -125,6 +125,7 @@ pub fn render(app: &App, frame: &mut Frame, area: Rect) {
             let is_focused = focus_letters.contains(&key);
 
             key_tile_spans(
+                &colors,
                 app.language,
                 key,
                 best_conf,
@@ -158,6 +159,34 @@ pub fn render(app: &App, frame: &mut Frame, area: Rect) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app::Theme;
+
+    fn default_palette() -> Palette {
+        palette(Theme::Default)
+    }
+
+    fn color_for(best_conf: f64, is_active: bool) -> Color {
+        super::color_for(&default_palette(), best_conf, is_active)
+    }
+
+    fn key_tile_spans(
+        language: Language,
+        key: char,
+        best_conf: f64,
+        is_active: bool,
+        is_focused: bool,
+        is_pinned: bool,
+    ) -> Vec<Span<'static>> {
+        super::key_tile_spans(
+            &default_palette(),
+            language,
+            key,
+            best_conf,
+            is_active,
+            is_focused,
+            is_pinned,
+        )
+    }
 
     #[test]
     fn locked_keys_render_dark_gray() {
@@ -182,6 +211,25 @@ mod tests {
         assert_eq!(color_for(0.99, true), Color::LightGreen);
         assert_eq!(color_for(1.0, true), Color::Green);
         assert_eq!(color_for(2.0, true), Color::Green);
+    }
+
+    #[test]
+    fn every_theme_uses_its_own_gradient_at_every_threshold() {
+        for &theme in Theme::ALL {
+            let colors = palette(theme);
+            for (confidence, step) in [(0.0, 0), (0.25, 1), (0.5, 2), (0.75, 3), (1.0, 4)] {
+                assert_eq!(
+                    super::color_for(&colors, confidence, true),
+                    colors.heatmap[step],
+                    "{theme:?} at confidence {confidence}"
+                );
+            }
+            assert_eq!(
+                super::color_for(&colors, 1.0, false),
+                colors.heatmap_locked,
+                "{theme:?} locked"
+            );
+        }
     }
 
     #[test]

@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Four named-ANSI color themes: Default, Midnight, Ocean and Forest. The
+  Settings Theme row restyles every screen immediately and shows a live
+  palette preview, including the heatmap gradient. The choice is saved as
+  `theme` in `config.toml`.
+
 ### Fixed
 
 - Guided lessons use the language's phonetic model to pick word beginnings

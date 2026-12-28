@@ -32,12 +32,13 @@
 
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
-    style::{Color, Modifier, Style},
+    style::{Modifier, Style},
     text::{Line, Span},
     widgets::Paragraph,
     Frame,
 };
 
+use super::theme::{palette, Palette};
 use crate::app::{lesson_score, App};
 use crate::components::key_bar;
 use crate::engine::filter::FocusRule;
@@ -103,9 +104,9 @@ pub fn render(app: &App, frame: &mut Frame, area: Rect) {
 }
 
 /// Build a styled label like "Metrics:    " left-padded to `LABEL_WIDTH`.
-fn label_span(text: &str) -> Span<'static> {
+fn label_span(app: &App, text: &str) -> Span<'static> {
     let label = format!("{:<width$}", text, width = LABEL_WIDTH);
-    Span::styled(label, Style::default().fg(Color::DarkGray))
+    Span::styled(label, Style::default().fg(palette(app.theme).dim))
 }
 
 /// The dashboard's content sits in a fixed-width band centered in the
@@ -135,11 +136,12 @@ fn render_row(app: &App, frame: &mut Frame, area: Rect, mut spans: Vec<Span<'sta
 // ─── Row 1: Metrics ─────────────────────────────────────────────────────
 
 fn render_metrics_row(app: &App, frame: &mut Frame, area: Rect) {
-    let dim = Style::default().fg(Color::DarkGray);
-    let strong = Style::default().fg(Color::White);
+    let colors = palette(app.theme);
+    let dim = Style::default().fg(colors.dim);
+    let strong = Style::default().fg(colors.text);
     let sep = Span::styled("  ·  ", dim);
 
-    let mut spans: Vec<Span<'static>> = vec![label_span("Metrics:")];
+    let mut spans: Vec<Span<'static>> = vec![label_span(app, "Metrics:")];
 
     // The metrics row reflects the most recently *completed* lesson — never
     // in-progress values. Falling back to live `lesson_wpm()` / `lesson_accuracy()`
@@ -161,19 +163,19 @@ fn render_metrics_row(app: &App, frame: &mut Frame, area: Rect) {
     let score = lesson_score(wpm, accuracy);
 
     spans.push(Span::styled(format!("{:>3.0} wpm", wpm), strong));
-    if let Some(d) = delta_span(wpm, app.prev_mean_wpm()) {
+    if let Some(d) = delta_span(&colors, wpm, app.prev_mean_wpm()) {
         spans.push(Span::raw(" "));
         spans.push(d);
     }
     spans.push(sep.clone());
     spans.push(Span::styled(format!("{:>3.0}% acc", accuracy), strong));
-    if let Some(d) = delta_span(accuracy, app.prev_mean_accuracy()) {
+    if let Some(d) = delta_span(&colors, accuracy, app.prev_mean_accuracy()) {
         spans.push(Span::raw(" "));
         spans.push(d);
     }
     spans.push(sep);
     spans.push(Span::styled(format_score(score), strong));
-    if let Some(d) = delta_span(score, app.prev_mean_score()) {
+    if let Some(d) = delta_span(&colors, score, app.prev_mean_score()) {
         spans.push(Span::raw(" "));
         spans.push(d);
     }
@@ -196,20 +198,21 @@ fn format_score(score: f64) -> String {
 }
 
 /// Build the "↑+24" or "↓-3" delta span, or `None` when there's no
-/// baseline yet (first lesson). Green for an improvement vs the rolling
-/// mean, red for a regression, dim when the delta rounds to zero.
-fn delta_span(current: f64, baseline: Option<f64>) -> Option<Span<'static>> {
+/// baseline yet (first lesson). The theme's success color for an improvement
+/// vs the rolling mean, its error color for a regression, and dim when the
+/// delta rounds to zero.
+fn delta_span(palette: &Palette, current: f64, baseline: Option<f64>) -> Option<Span<'static>> {
     let baseline = baseline?;
     let diff = current - baseline;
     // Treat near-zero as "no change" so we don't render misleading arrows
     // for floating-point dust.
     let rounded = diff.round();
     let (arrow, color) = if rounded > 0.0 {
-        ("↑+", Color::Green)
+        ("↑+", palette.success)
     } else if rounded < 0.0 {
-        ("↓", Color::Red)
+        ("↓", palette.error)
     } else {
-        ("·", Color::DarkGray)
+        ("·", palette.dim)
     };
     let abs = rounded.abs();
     let text = if rounded == 0.0 {
@@ -235,7 +238,7 @@ fn render_keys_row(app: &App, frame: &mut Frame, area: Rect) {
         .constraints([Constraint::Length(LABEL_WIDTH as u16), Constraint::Min(0)])
         .split(inner);
 
-    let label = Paragraph::new(Line::from(label_span("All keys:"))).alignment(Alignment::Left);
+    let label = Paragraph::new(Line::from(label_span(app, "All keys:"))).alignment(Alignment::Left);
     frame.render_widget(label, cols[0]);
 
     // Delegate to key_bar — it already knows how to lay out the tiles and
@@ -246,11 +249,12 @@ fn render_keys_row(app: &App, frame: &mut Frame, area: Rect) {
 // ─── Row 3: Current key ─────────────────────────────────────────────────
 
 fn render_current_key_row(app: &App, frame: &mut Frame, area: Rect) {
-    let dim = Style::default().fg(Color::DarkGray);
-    let strong = Style::default().fg(Color::White);
+    let colors = palette(app.theme);
+    let dim = Style::default().fg(colors.dim);
+    let strong = Style::default().fg(colors.text);
     let sep = Span::styled("  ·  ", dim);
 
-    let mut spans: Vec<Span<'static>> = vec![label_span("Current:")];
+    let mut spans: Vec<Span<'static>> = vec![label_span(app, "Current:")];
 
     let Some(rule) = app.effective_focus() else {
         let text = match app.lesson_type {
@@ -288,6 +292,7 @@ fn render_current_key_row(app: &App, frame: &mut Frame, area: Rect) {
     // stale pin already fell back to auto inside `effective_focus`).
     let is_pinned = app.focus_is_pinned();
     spans.extend(key_bar::key_tile_spans(
+        &colors,
         app.language,
         focused,
         best_conf,
@@ -333,12 +338,13 @@ fn render_current_key_row(app: &App, frame: &mut Frame, area: Rect) {
 // ─── Row 4: Daily goal ──────────────────────────────────────────────────
 
 fn render_daily_goal_row(app: &App, frame: &mut Frame, area: Rect) {
-    let dim = Style::default().fg(Color::DarkGray);
+    let colors = palette(app.theme);
+    let dim = Style::default().fg(colors.dim);
 
     if app.daily_goal_minutes == 0 {
         // User turned the goal off — show that state explicitly so the
         // row doesn't look like a layout glitch.
-        let spans = vec![label_span("Daily goal:"), Span::styled("off", dim)];
+        let spans = vec![label_span(app, "Daily goal:"), Span::styled("off", dim)];
         render_row(app, frame, area, spans);
         return;
     }
@@ -354,12 +360,12 @@ fn render_daily_goal_row(app: &App, frame: &mut Frame, area: Rect) {
     let filled_cells = (pct * GOAL_BAR_CELLS as f64).round() as u32;
     let filled_cells = filled_cells.min(GOAL_BAR_CELLS);
 
-    // Color the filled portion green once we've met the goal, otherwise
-    // a soft white so the bar reads as "in progress".
+    // Use the theme's success color once we've met the goal, otherwise
+    // its normal text color so the bar reads as "in progress".
     let filled_color = if filled_cells >= GOAL_BAR_CELLS {
-        Color::Green
+        colors.success
     } else {
-        Color::White
+        colors.text
     };
 
     let filled_str: String = "▓".repeat(filled_cells as usize);
@@ -368,7 +374,7 @@ fn render_daily_goal_row(app: &App, frame: &mut Frame, area: Rect) {
     let pct_text = format!("  {:>3.0}% / {} min", pct * 100.0, goal_min);
 
     let spans = vec![
-        label_span("Daily goal:"),
+        label_span(app, "Daily goal:"),
         Span::styled(filled_str, Style::default().fg(filled_color)),
         Span::styled(empty_str, dim),
         Span::styled(pct_text, dim),
@@ -386,11 +392,11 @@ fn render_callout_row(app: &App, frame: &mut Frame, area: Rect) {
         return; // blank row when there's nothing to celebrate
     };
     let spans = vec![
-        label_span(""), // empty label keeps the column rhythm
+        label_span(app, ""), // empty label keeps the column rhythm
         Span::styled(
             format!("+ '{}' unlocked!", ch),
             Style::default()
-                .fg(Color::Green)
+                .fg(palette(app.theme).success)
                 .add_modifier(Modifier::BOLD),
         ),
     ];
@@ -400,8 +406,13 @@ fn render_callout_row(app: &App, frame: &mut Frame, area: Rect) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app::ErrorMode;
+    use crate::app::{ErrorMode, Theme};
     use crate::engine::Language;
+    use ratatui::style::Color;
+
+    fn delta_span(current: f64, baseline: Option<f64>) -> Option<Span<'static>> {
+        super::delta_span(&palette(Theme::Default), current, baseline)
+    }
 
     /// Heatmap rows by terminal width. Each language keeps its one row
     /// down to its full band (label + 3 cells a letter: 90, 99 and 102

@@ -43,6 +43,14 @@ fn is_default_lesson_type(value: &String) -> bool {
     value == "guided"
 }
 
+fn default_theme() -> String {
+    "default".to_string()
+}
+
+fn is_default_theme(value: &String) -> bool {
+    value == "default"
+}
+
 /// Deserialize a fraction key (`alphabet_size`, `capitals`,
 /// `punctuation`), clamping out-of-range values to [0.0, 1.0]. A
 /// non-finite value falls back to 0.0, the default of all three.
@@ -145,6 +153,13 @@ pub struct Config {
     )]
     pub punctuation: f64,
 
+    /// Color theme, a [`Theme`](crate::app::Theme) config value. Kept as
+    /// the raw string so an unknown value costs only the theme, not the
+    /// rest of the file. Omitted for Default to keep existing files
+    /// byte-identical.
+    #[serde(default = "default_theme", skip_serializing_if = "is_default_theme")]
+    pub theme: String,
+
     /// Practice language code, one of
     /// [`Language::supported_codes`](crate::engine::Language::supported_codes).
     /// Kept as the raw string so a typo or a language this build does not
@@ -182,6 +197,7 @@ impl Default for Config {
             focus_pattern: None,
             capitals: 0.0,
             punctuation: 0.0,
+            theme: default_theme(),
             language: default_language(),
             lesson_type: default_lesson_type(),
         }
@@ -239,6 +255,7 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app::Theme;
     use crate::persistence::test_support::TestDir;
 
     #[test]
@@ -254,6 +271,7 @@ mod tests {
             focus_pattern: None,
             capitals: 0.0,
             punctuation: 0.0,
+            theme: "ocean".to_string(),
             language: "en".to_string(),
             lesson_type: "numbers".to_string(),
         };
@@ -267,6 +285,7 @@ mod tests {
         assert_eq!(deserialized.alphabet_size, 0.35);
         assert_eq!(deserialized.focus_letter, Some('c'));
         assert_eq!(deserialized.focus_pattern, None);
+        assert_eq!(deserialized.theme, "ocean");
         assert_eq!(deserialized.lesson_type, "numbers");
     }
 
@@ -371,12 +390,13 @@ mod tests {
         // preset or a hand-edited typo looks like. Parsing must still
         // succeed and leave the rest of the config alone; the pin is
         // dropped later, when `FocusRule::from_config` fails to resolve
-        // it, and the lesson type falls back to Guided the same way, not
-        // by rejecting the file.
+        // it; the lesson type and theme fall back to their defaults the
+        // same way, not by rejecting the file.
         let toml_str = r#"
             target_wpm = 65
             focus_pattern = "banana"
             lesson_type = "banana"
+            theme = "banana"
         "#;
         let cfg: Config = toml::from_str(toml_str).unwrap();
         assert_eq!(cfg.target_wpm, 65);
@@ -389,12 +409,15 @@ mod tests {
         let mut app = crate::app::App::new();
         app.apply_config(&cfg);
         assert_eq!(app.lesson_type, crate::engine::LessonType::Guided);
-        // A known value, hand-edited, is read whatever its case.
+        assert_eq!(app.theme, Theme::Default);
+        // Known values, hand-edited, are read whatever their case.
         app.apply_config(&Config {
             lesson_type: " Numbers ".to_string(),
+            theme: " Ocean ".to_string(),
             ..cfg
         });
         assert_eq!(app.lesson_type, crate::engine::LessonType::Numbers);
+        assert_eq!(app.theme, Theme::Ocean);
     }
 
     #[test]
@@ -423,6 +446,7 @@ mod tests {
         assert!(cfg.natural_words);
         assert_eq!(cfg.daily_goal_minutes, 30);
         assert_eq!(cfg.alphabet_size, 0.0);
+        assert_eq!(cfg.theme, "default");
     }
 
     #[test]
@@ -520,6 +544,46 @@ mod tests {
         assert_eq!(cfg.language, "en");
         let out = toml::to_string_pretty(&Config::default()).unwrap();
         assert!(!out.contains("language"), "{out}");
+    }
+
+    #[test]
+    fn every_theme_round_trips_through_config_toml() {
+        let dir = TestDir::new("config-themes");
+        let path = dir.path().join("config.toml");
+        let cases = [
+            (Theme::Default, "default"),
+            (Theme::Midnight, "midnight"),
+            (Theme::Ocean, "ocean"),
+            (Theme::Forest, "forest"),
+        ];
+        assert_eq!(Theme::ALL, &cases.map(|(theme, _)| theme));
+        for (theme, value) in cases {
+            assert_eq!(Theme::from_config(value), Some(theme), "{value}");
+            let cfg = Config {
+                theme: value.to_string(),
+                ..Config::default()
+            };
+            let out = cfg.to_toml().unwrap_or_else(|err| panic!("{value}: {err}"));
+            if theme == Theme::Default {
+                assert!(!out.contains("theme"), "Default stays omitted: {out}");
+            } else {
+                assert!(
+                    out.contains(&format!("theme = \"{value}\"")),
+                    "{value}: {out}"
+                );
+            }
+
+            cfg.save_to(&path)
+                .unwrap_or_else(|err| panic!("{value}: {err}"));
+            let Loaded::Found(back) = Config::load_from(&path) else {
+                panic!("expected the saved {theme:?} config back");
+            };
+            assert_eq!(back.theme, value, "{theme:?}");
+            let mut app = crate::app::App::new();
+            app.apply_config(&back);
+            assert_eq!(app.theme, theme, "{value}");
+            assert_eq!(app.to_config().theme, value, "{theme:?}");
+        }
     }
 
     #[test]

@@ -1,20 +1,27 @@
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
-    style::{Color, Style},
+    style::Style,
     text::{Line, Span},
-    widgets::Paragraph,
+    widgets::{Block, Paragraph},
     Frame,
 };
 
 use crate::app::{App, AppScreen, ErrorMode};
-use crate::components::{dashboard, menu, progress, settings, typing_area};
+use crate::components::{dashboard, menu, progress, settings, theme, typing_area};
 
 pub fn view(app: &App, frame: &mut Frame) {
+    let area = frame.area();
+    // Paint first, not Clear: widget styles patch these cells, so every
+    // blank row and margin keeps the active theme's background too.
+    frame.render_widget(
+        Block::default().style(Style::default().bg(theme::palette(app.theme).background)),
+        area,
+    );
     match app.screen {
-        AppScreen::Menu => menu::render(app, frame, frame.area()),
+        AppScreen::Menu => menu::render(app, frame, area),
         AppScreen::Typing => render_typing_screen(app, frame),
-        AppScreen::Progress => progress::render(app, frame, frame.area()),
-        AppScreen::Settings => settings::render(app, frame, frame.area()),
+        AppScreen::Progress => progress::render(app, frame, area),
+        AppScreen::Settings => settings::render(app, frame, area),
     }
 }
 
@@ -49,8 +56,9 @@ fn render_typing_screen(app: &App, frame: &mut Frame) {
 /// they're in without trial-and-error. Lesson count moved here from the
 /// dashboard so the dashboard rows stay focused on per-lesson stats.
 fn render_footer(app: &App, frame: &mut Frame, area: Rect) {
-    let dim = Style::default().fg(Color::DarkGray);
-    let active = Style::default().fg(Color::White);
+    let colors = theme::palette(app.theme);
+    let dim = Style::default().fg(colors.dim);
+    let active = Style::default().fg(colors.text);
 
     let (current_label, next_label) = match app.error_mode {
         ErrorMode::ForgiveMistakes => ("Forgive", "Stop"),
@@ -71,10 +79,20 @@ fn render_footer(app: &App, frame: &mut Frame, area: Rect) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app::LessonResult;
+    use crate::app::{LessonResult, Theme};
     use crate::engine::numbers::DIGITS;
     use crate::engine::{Language, LessonType, TextType};
-    use ratatui::{backend::TestBackend, buffer::Buffer, style::Modifier, Terminal};
+    use crate::events::AppEvent;
+    use crate::metrics::KeyStats;
+    use crate::screens::settings::{LANGUAGE_ROW, THEME_ROW};
+    use crate::update::update;
+    use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    use ratatui::{
+        backend::TestBackend,
+        buffer::Buffer,
+        style::{Color, Modifier},
+        Terminal,
+    };
 
     /// A fresh app on the typing screen.
     fn typing_app(language: Language) -> App {
@@ -85,7 +103,11 @@ mod tests {
 
     /// Render `app`'s screen into a `width` x 30 buffer.
     fn draw(app: &App, width: u16) -> Buffer {
-        let mut terminal = Terminal::new(TestBackend::new(width, 30)).expect("terminal");
+        draw_at(app, width, 30)
+    }
+
+    fn draw_at(app: &App, width: u16, height: u16) -> Buffer {
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).expect("terminal");
         terminal.draw(|frame| view(app, frame)).expect("draw");
         terminal.backend().buffer().clone()
     }
@@ -93,6 +115,19 @@ mod tests {
     fn row_text(buffer: &Buffer, y: u16) -> String {
         (0..buffer.area.width)
             .map(|x| buffer[(x, y)].symbol())
+            .collect()
+    }
+
+    /// Every cell's visible styling, deliberately excluding its symbol so a
+    /// theme test cannot pass merely because the Theme row's label changed.
+    fn style_signature(buffer: &Buffer) -> Vec<(Color, Color, Modifier)> {
+        (0..buffer.area.height)
+            .flat_map(|y| {
+                (0..buffer.area.width).map(move |x| {
+                    let cell = &buffer[(x, y)];
+                    (cell.fg, cell.bg, cell.modifier)
+                })
+            })
             .collect()
     }
 
@@ -149,12 +184,27 @@ mod tests {
         }
     }
 
-    /// On a short terminal the settings box still holds every row, the
-    /// Lesson row and then the Language row last with their values, and
-    /// the hint below. The selected row is white, and dark gray where it
-    /// does not apply to the lesson type; every such row's hint says so.
+    /// Settings keeps the selection visible even when the rows must scroll.
+    /// At 14 lines the whole list, preview and hint fit without blank lines.
     #[test]
-    fn short_terminal_settings_keep_the_language_row_and_the_hint() {
+    fn short_terminal_settings_keep_the_selection_visible() {
+        let mut app = App::new();
+        app.screen = AppScreen::Settings;
+        for (height, selection, marker) in [
+            (18, LANGUAGE_ROW, "> Language"),
+            (12, LANGUAGE_ROW, "> Language"),
+            (6, THEME_ROW, "> Theme"),
+            (1, LANGUAGE_ROW, "> Language"),
+            (1, 0, "> Target WPM"),
+        ] {
+            app.settings_selection = selection;
+            let buffer = draw_at(&app, 120, height);
+            assert!(
+                (0..height).any(|y| row_text(&buffer, y).contains(marker)),
+                "{height} lines: missing {marker}"
+            );
+        }
+
         for &language in Language::ALL {
             // (lesson type, the selected Fragment Length row's color, hint)
             for (lesson_type, fg, hint) in [
@@ -170,9 +220,7 @@ mod tests {
                 app.screen = AppScreen::Settings;
                 app.lesson_type = lesson_type;
                 app.settings_selection = 2;
-                let mut terminal = Terminal::new(TestBackend::new(120, 14)).expect("terminal");
-                terminal.draw(|frame| view(&app, frame)).expect("draw");
-                let buffer = terminal.backend().buffer().clone();
+                let buffer = draw_at(&app, 120, 14);
                 let rows: Vec<String> = (0..14).map(|y| row_text(&buffer, y)).collect();
                 let case = format!("{language:?} {lesson_type:?}");
 
@@ -185,8 +233,15 @@ mod tests {
                     "{case}"
                 );
                 let lesson = format!("Lesson              [  {}  ]", lesson_type.label());
-                assert!(rows[language_row - 1].contains(&lesson), "{case}");
-                assert!(rows[language_row - 2].contains("Punctuation"), "{case}");
+                assert!(rows[language_row - 2].contains(&lesson), "{case}");
+                assert!(rows[language_row - 1].contains("Theme"), "{case}");
+                assert!(rows[language_row - 3].contains("Punctuation"), "{case}");
+                assert!(
+                    rows[language_row + 1..]
+                        .iter()
+                        .any(|r| r.contains("Palette")),
+                    "{case}: palette clipped in {rows:#?}"
+                );
                 assert!(
                     rows[language_row + 1..]
                         .iter()
@@ -205,6 +260,180 @@ mod tests {
                 // An unselected row of the same kind carries the same hint.
                 let alphabet = rows.iter().find(|r| r.contains("Alphabet size"));
                 assert!(alphabet.is_some_and(|r| r.contains(hint)), "{case}");
+            }
+        }
+    }
+
+    #[test]
+    fn every_theme_renders_a_different_style_on_every_screen() {
+        for screen in [
+            AppScreen::Menu,
+            AppScreen::Typing,
+            AppScreen::Progress,
+            AppScreen::Settings,
+        ] {
+            let mut app = App::new();
+            app.screen = screen;
+            app.settings_selection = THEME_ROW;
+            let mut rendered = Vec::new();
+            for &selected in Theme::ALL {
+                app.theme = selected;
+                let buffer = draw(&app, 120);
+                let colors = theme::palette(selected);
+                // Margins and otherwise unused corners come from the root
+                // view, not from an individual widget.
+                for (x, y) in [(0, 0), (119, 0), (0, 29), (119, 29)] {
+                    assert_eq!(
+                        buffer[(x, y)].bg,
+                        colors.background,
+                        "{screen:?} {selected:?}: root background at {x},{y}"
+                    );
+                }
+                let styles = style_signature(&buffer);
+                assert!(
+                    styles.iter().any(|(fg, _, _)| *fg == colors.text),
+                    "{screen:?} {selected:?}: normal text color is unused"
+                );
+                assert!(
+                    styles.iter().any(|(fg, _, _)| *fg == colors.dim),
+                    "{screen:?} {selected:?}: dim text color is unused"
+                );
+                rendered.push((selected, styles));
+            }
+            for (index, (selected, styles)) in rendered.iter().enumerate() {
+                for (other, other_styles) in &rendered[index + 1..] {
+                    assert_ne!(
+                        styles, other_styles,
+                        "{screen:?}: {selected:?} and {other:?} must not render alike"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn typing_heatmap_renders_all_five_steps_for_every_theme() {
+        let mut app = typing_app(Language::English);
+        let target_time = 60_000.0 / app.target_cpm;
+        // One active key in each gradient band. The sixth active key, `r`,
+        // stays unpracticed and therefore shares step 0; every other letter
+        // is locked. These values sit inside the bands rather than on a
+        // floating-point threshold.
+        for (key, confidence) in [('a', 0.1), ('e', 0.3), ('i', 0.6), ('l', 0.8), ('n', 1.2)] {
+            let mut stats = KeyStats::default();
+            stats.add_smoothed_sample(target_time / confidence);
+            app.per_key_stats.insert(key, stats);
+        }
+        let mut active = app.scheduler.active_keys.clone();
+        active.sort_unstable();
+        assert_eq!(active, vec!['a', 'e', 'i', 'l', 'n', 'r']);
+
+        let keys = Language::English.letters();
+        let width = 120;
+        for &selected in Theme::ALL {
+            app.theme = selected;
+            let buffer = draw(&app, width);
+            let colors = theme::palette(selected);
+            assert_eq!(dashboard::height(&app, width), 5);
+            // At this width the 90-cell dashboard band starts at column 15.
+            // Tiles follow its 12-cell label and are three cells wide; inspect
+            // the middle cell of each real tile drawn on the Typing screen.
+            let left = (width - (12 + keys.len() as u16 * 3)) / 2;
+            for (index, &key) in keys.iter().enumerate() {
+                let expected = match key {
+                    'a' | 'r' => colors.heatmap[0],
+                    'e' => colors.heatmap[1],
+                    'i' => colors.heatmap[2],
+                    'l' => colors.heatmap[3],
+                    'n' => colors.heatmap[4],
+                    _ => colors.heatmap_locked,
+                };
+                let x = left + 12 + index as u16 * 3 + 1;
+                assert_eq!(
+                    buffer[(x, 1)].symbol(),
+                    Language::English.upper(key),
+                    "{selected:?} {key:?}: tile position"
+                );
+                assert_eq!(
+                    buffer[(x, 1)].bg,
+                    expected,
+                    "{selected:?} {key:?}: rendered heatmap background"
+                );
+                assert_eq!(
+                    buffer[(x, 1)].fg,
+                    colors.heatmap_text,
+                    "{selected:?} {key:?}: rendered heatmap foreground"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn theme_row_restyles_settings_and_saves_every_step() {
+        let mut app = App::new();
+        app.screen = AppScreen::Settings;
+        app.settings_selection = THEME_ROW;
+        let initial = style_signature(&draw(&app, 120));
+        let mut previous = initial.clone();
+        let press = |key| AppEvent::Key(KeyEvent::new(key, KeyModifiers::NONE));
+
+        for key in [KeyCode::Right, KeyCode::Left] {
+            let mut cycle = Theme::ALL[1..].to_vec();
+            if key == KeyCode::Left {
+                cycle.reverse();
+            }
+            cycle.push(Theme::Default);
+            for expected in cycle {
+                let case = format!("{key:?} to {expected:?}");
+                app.pending_config_save = false;
+                update(&mut app, press(key));
+                assert_eq!(app.theme, expected, "{case}");
+                assert!(app.pending_config_save, "{case} must save");
+                assert_eq!(app.to_config().theme, expected.config_value(), "{case}");
+                let current = style_signature(&draw(&app, 120));
+                assert_ne!(previous, current, "{case} must restyle Settings");
+                previous = current;
+            }
+            assert_eq!(previous, initial, "{key:?} must restore the original style");
+        }
+
+        app.pending_config_save = false;
+        update(&mut app, press(KeyCode::Enter));
+        assert_eq!(app.theme, Theme::Default);
+        assert!(!app.pending_config_save, "Enter does not adjust this row");
+    }
+
+    #[test]
+    fn settings_palette_preview_tracks_every_theme() {
+        let mut app = App::new();
+        app.screen = AppScreen::Settings;
+        for &selected in Theme::ALL {
+            app.theme = selected;
+            let buffer = draw(&app, 120);
+            let y = (0..buffer.area.height)
+                .find(|&y| row_text(&buffer, y).contains("Palette"))
+                .unwrap_or_else(|| panic!("{selected:?}: no palette preview"));
+            let cells: Vec<_> = (0..buffer.area.width).map(|x| &buffer[(x, y)]).collect();
+            let colors = theme::palette(selected);
+            assert!(
+                cells
+                    .iter()
+                    .any(|cell| cell.fg == colors.text && cell.bg == colors.background),
+                "{selected:?}: background/text sample"
+            );
+            assert!(
+                cells.iter().any(|cell| cell.fg == colors.dim),
+                "{selected:?}: dim sample"
+            );
+            assert!(
+                cells.iter().any(|cell| cell.bg == colors.heatmap_locked),
+                "{selected:?}: locked sample"
+            );
+            for color in colors.heatmap {
+                assert!(
+                    cells.iter().any(|cell| cell.bg == color),
+                    "{selected:?}: gradient sample {color:?}"
+                );
             }
         }
     }

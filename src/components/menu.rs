@@ -1,15 +1,17 @@
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
-    style::{Color, Modifier, Style},
+    style::{Modifier, Style},
     text::{Line, Span, Text},
     widgets::Paragraph,
     Frame,
 };
 
+use super::theme::palette;
 use crate::app::App;
 use crate::screens::menu::MENU_ITEMS;
 
 pub fn render(app: &App, frame: &mut Frame, area: Rect) {
+    let colors = palette(app.theme);
     let v_chunks = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
@@ -27,7 +29,7 @@ pub fn render(app: &App, frame: &mut Frame, area: Rect) {
     lines.push(Line::from(Span::styled(
         "keybr-tui",
         Style::default()
-            .fg(Color::White)
+            .fg(colors.text)
             .add_modifier(Modifier::BOLD),
     )));
     lines.push(Line::from(""));
@@ -39,13 +41,13 @@ pub fn render(app: &App, frame: &mut Frame, area: Rect) {
             lines.push(Line::from(vec![Span::styled(
                 format!("  > {}", item),
                 Style::default()
-                    .fg(Color::White)
+                    .fg(colors.text)
                     .add_modifier(Modifier::BOLD),
             )]));
         } else {
             lines.push(Line::from(vec![Span::styled(
                 format!("    {}", item),
-                Style::default().fg(Color::DarkGray),
+                Style::default().fg(colors.dim),
             )]));
         }
     }
@@ -53,7 +55,7 @@ pub fn render(app: &App, frame: &mut Frame, area: Rect) {
     lines.push(Line::from(""));
     lines.push(Line::from(Span::styled(
         "[Up/Down] navigate  [Enter] select  [q] quit",
-        Style::default().fg(Color::DarkGray),
+        Style::default().fg(colors.dim),
     )));
 
     let para = Paragraph::new(Text::from(lines)).alignment(Alignment::Center);
