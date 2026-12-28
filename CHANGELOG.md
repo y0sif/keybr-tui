@@ -14,6 +14,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   palette preview, including the heatmap gradient. The choice is saved as
   `theme` in `config.toml`.
 
+### Fixed
+
+- Guided lessons use the language's phonetic model to pick word beginnings
+  containing the focus letter. When every start stalls and no words are
+  available, lessons can use three-letter endings from the same model.
+
 ## [0.4.0] - 2026-12-19
 
 ### Added
