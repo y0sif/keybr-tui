@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   palette preview, including the heatmap gradient. The choice is saved as
   `theme` in `config.toml`.
 
+### Changed
+
+- [Settings](docs/configuration.md#settings-screen) groups related options
+  and explains the selected row. All 12 settings fit in a 60×14 terminal.
+
 ### Fixed
 
 - Guided lessons use the language's phonetic model to pick word beginnings
