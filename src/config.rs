@@ -101,8 +101,7 @@ pub struct Config {
     #[serde(default = "default_natural_words")]
     pub natural_words: bool,
 
-    /// Daily practice goal in minutes. 0 hides the daily-goal indicator
-    /// in the dashboard. Defaults to 30 to match the in-app default.
+    /// Daily practice goal in minutes. Zero disables the goal.
     #[serde(default = "default_daily_goal_minutes")]
     pub daily_goal_minutes: u32,
 

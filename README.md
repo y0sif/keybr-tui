@@ -65,7 +65,9 @@ keybr-tui runs keybr.com's adaptive lessons and progress tracking in your termin
 | **keybr.com import** | Your unlocked letters and key speeds from a keybr.com data export |
 | **27 languages** | keybr.com's word list, phonetic model and letter order for each |
 | **Two lesson types** | Guided lessons that adapt to you, or keybr.com's [Numbers lesson](docs/configuration.md#settings-screen) for digits |
-| **Live dashboard** | Last lesson's speed and accuracy, a per-key heatmap and a daily goal above the text |
+| **Optional Censor** | Filter offensive generated words in [ten languages](docs/configuration.md#settings-screen) |
+| **Live dashboard** | Last lesson's speed and accuracy, a per-key heatmap and a daily goal above the text when space allows |
+| **Four color themes** | Preview the colors and heatmap in [Settings](docs/configuration.md#settings-screen) |
 | **Progress screen** | Speed, best, attempts, errors and status for every letter or digit |
 | **Two error modes** | Forgive mistakes and keep moving, or stop until you correct them |
 | **Local and offline** | No account, no network, stats saved as plain local files |
