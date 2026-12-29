@@ -10,7 +10,7 @@ use super::theme::palette;
 use crate::app::{App, ErrorMode};
 use crate::engine::filter::FocusRule;
 use crate::engine::scheduler::forced_extra_letters;
-use crate::screens::settings::{row_applies, SETTINGS_COUNT};
+use crate::screens::settings::{unused_row_note, SETTINGS_COUNT};
 
 /// Value shown by the "Focus letter" row: the pinned letter, or "Auto"
 /// when the scheduler picks. A pattern pin shares the same field, and
@@ -48,16 +48,20 @@ pub(crate) fn focus_pattern_value(app: &App) -> String {
     }
 }
 
+/// Value shown by the "Censor" row: `On` or `Off`. `pub(crate)` for the
+/// taria tree, as above.
+pub(crate) fn censor_value(app: &App) -> String {
+    if app.censor {
+        "On".to_string()
+    } else {
+        "Off".to_string()
+    }
+}
+
 /// Value shown by the "Capitals" and "Punctuation" rows: the chance as a
 /// whole percent, `25%`. `pub(crate)` for the taria tree, as above.
 pub(crate) fn chance_value(chance: f64) -> String {
     format!("{:.0}%", chance * 100.0)
-}
-
-/// Why a row that does not apply to the lesson type is dimmed: the hint
-/// of such a row. `pub(crate)` for the taria tree, as above.
-pub(crate) fn unused_row_note(app: &App) -> String {
-    format!("Not used by {} lessons", app.lesson_type.label())
 }
 
 /// A live sample of the active theme: app background, normal and dim text,
@@ -162,6 +166,8 @@ pub fn render(app: &App, frame: &mut Frame, area: Rect) {
             chance_value(app.punctuation),
             "adjust",
         ),
+        // keybr.com's offensive-word filter for the phonetic model
+        ("Censor              ", censor_value(app), "toggle"),
         (
             "Lesson              ",
             app.lesson_type.label().to_string(),
@@ -181,12 +187,9 @@ pub fn render(app: &App, frame: &mut Frame, area: Rect) {
     ];
     for (row, (label, value, verb)) in rows.into_iter().enumerate().skip(first) {
         let selected = app.settings_selection == row;
-        let applies = row_applies(row, app.lesson_type);
-        // The selected row uses the theme's text color and is bold. A row
-        // that does not shape the current lesson type's text stays dim even
-        // selected (bold, so the selection still shows), and stays editable;
-        // its hint says why, selected or not.
-        let fg = if selected && applies {
+        let note = unused_row_note(row, app.lesson_type, app.language);
+        // Unused rows stay dim even when selected. Bold still marks the selection.
+        let fg = if selected && note.is_none() {
             colors.text
         } else {
             colors.dim
@@ -196,11 +199,7 @@ pub fn render(app: &App, frame: &mut Frame, area: Rect) {
             style = style.add_modifier(Modifier::BOLD);
         }
         let marker = if selected { "> " } else { "  " };
-        let hint = if !applies {
-            unused_row_note(app)
-        } else {
-            format!("Left/Right to {verb}")
-        };
+        let hint = note.map_or_else(|| format!("Left/Right to {verb}"), str::to_owned);
         lines.push(Line::from(vec![
             Span::styled(format!("{marker}{label}"), style),
             Span::styled(format!("[  {value}  ]"), style),

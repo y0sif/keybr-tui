@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- An optional [Censor setting](docs/configuration.md#settings-screen) filters
+  generated words using keybr.com's offensive-word lists for ten languages.
 - Four named-ANSI color themes: Default, Midnight, Ocean and Forest. The
   Settings Theme row restyles every screen immediately and shows a live
   palette preview, including the heatmap gradient. The choice is saved as

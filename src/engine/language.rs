@@ -1,12 +1,9 @@
 //! Practice languages and everything that differs between them.
 //!
-//! The engine itself is language-agnostic: keybr.com's algorithm only needs
-//! an alphabet, a phonetic model trained on that alphabet, a word list, and
-//! the order in which letters unlock. The model file carries the first and
-//! the last of those (its alphabet header and its letter frequencies), and
-//! the word list sits beside it, all copied from the keybr.com source tree
-//! (see `data/README.md`). Adding a language is adding its two data files,
-//! one variant here and one row in `SPECS`.
+//! Each `Language` variant has one row in `SPECS`. The phonetic model
+//! supplies the alphabet and the letter frequencies that determine unlock
+//! order. Each row also embeds a word list and, when available, a blacklist
+//! for generated words. See `data/README.md` for the source files.
 
 use std::sync::OnceLock;
 
@@ -61,6 +58,11 @@ struct LanguageSpec {
     model: &'static [u8],
     /// Embedded word list (`wordlist-<code>.txt`), one word per line.
     wordlist: &'static str,
+    /// keybr.com's offensive-word list for the language
+    /// (`blacklist-<code>.txt`), one word per line, unscrambled from the
+    /// obfuscated JSON upstream ships (see `data/README.md`). Empty for
+    /// every language keybr.com has no list for.
+    blacklist: &'static str,
     /// Combination drills (see `Language::focus_patterns`).
     focus_patterns: &'static [FocusRule],
     /// Uppercase forms that differ from Rust's locale-free
@@ -103,6 +105,7 @@ static SPECS: [LanguageSpec; Language::ALL.len()] = [
         aliases: &["english"],
         model: include_bytes!("../../data/model-en.data"),
         wordlist: include_str!("../../data/wordlist-en.txt"),
+        blacklist: include_str!("../../data/blacklist-en.txt"),
         focus_patterns: FOCUS_PATTERNS,
         upper_overrides: &[],
         lower_overrides: &[],
@@ -115,6 +118,7 @@ static SPECS: [LanguageSpec; Language::ALL.len()] = [
         aliases: &["english (uk)", "en_gb", "british"],
         model: include_bytes!("../../data/model-en-gb.data"),
         wordlist: include_str!("../../data/wordlist-en-gb.txt"),
+        blacklist: "",
         // English bigrams and endings, so the English drills apply.
         focus_patterns: FOCUS_PATTERNS,
         upper_overrides: &[],
@@ -128,6 +132,7 @@ static SPECS: [LanguageSpec; Language::ALL.len()] = [
         aliases: &["belarusian", "беларуская"],
         model: include_bytes!("../../data/model-be.data"),
         wordlist: include_str!("../../data/wordlist-be.txt"),
+        blacklist: "",
         focus_patterns: &[],
         upper_overrides: &[],
         lower_overrides: &[],
@@ -140,6 +145,7 @@ static SPECS: [LanguageSpec; Language::ALL.len()] = [
         aliases: &["czech", "čeština"],
         model: include_bytes!("../../data/model-cs.data"),
         wordlist: include_str!("../../data/wordlist-cs.txt"),
+        blacklist: "",
         focus_patterns: &[],
         upper_overrides: &[],
         lower_overrides: &[],
@@ -152,6 +158,7 @@ static SPECS: [LanguageSpec; Language::ALL.len()] = [
         aliases: &["danish", "dansk"],
         model: include_bytes!("../../data/model-da.data"),
         wordlist: include_str!("../../data/wordlist-da.txt"),
+        blacklist: "",
         focus_patterns: &[],
         upper_overrides: &[],
         lower_overrides: &[],
@@ -164,6 +171,7 @@ static SPECS: [LanguageSpec; Language::ALL.len()] = [
         aliases: &["german", "deutsch"],
         model: include_bytes!("../../data/model-de.data"),
         wordlist: include_str!("../../data/wordlist-de.txt"),
+        blacklist: include_str!("../../data/blacklist-de.txt"),
         focus_patterns: &[],
         // keybr.com shows the capital Eszett; Rust would give "SS".
         upper_overrides: &[('ß', "ẞ")],
@@ -177,6 +185,7 @@ static SPECS: [LanguageSpec; Language::ALL.len()] = [
         aliases: &["greek", "ελληνικά"],
         model: include_bytes!("../../data/model-el.data"),
         wordlist: include_str!("../../data/wordlist-el.txt"),
+        blacklist: "",
         focus_patterns: &[],
         // Deliberately not keybr.com's tiles. Its Greek uppercase drops
         // the tonos (`ά` shows as `Α`, the tile of `α`) and gives `ς` the
@@ -194,6 +203,7 @@ static SPECS: [LanguageSpec; Language::ALL.len()] = [
         aliases: &["spanish", "español"],
         model: include_bytes!("../../data/model-es.data"),
         wordlist: include_str!("../../data/wordlist-es.txt"),
+        blacklist: include_str!("../../data/blacklist-es.txt"),
         focus_patterns: &[],
         upper_overrides: &[],
         lower_overrides: &[],
@@ -206,6 +216,7 @@ static SPECS: [LanguageSpec; Language::ALL.len()] = [
         aliases: &["estonian", "eesti"],
         model: include_bytes!("../../data/model-et.data"),
         wordlist: include_str!("../../data/wordlist-et.txt"),
+        blacklist: "",
         focus_patterns: &[],
         upper_overrides: &[],
         lower_overrides: &[],
@@ -218,6 +229,7 @@ static SPECS: [LanguageSpec; Language::ALL.len()] = [
         aliases: &["finnish", "suomi"],
         model: include_bytes!("../../data/model-fi.data"),
         wordlist: include_str!("../../data/wordlist-fi.txt"),
+        blacklist: "",
         focus_patterns: &[],
         upper_overrides: &[],
         lower_overrides: &[],
@@ -230,6 +242,7 @@ static SPECS: [LanguageSpec; Language::ALL.len()] = [
         aliases: &["french", "français"],
         model: include_bytes!("../../data/model-fr.data"),
         wordlist: include_str!("../../data/wordlist-fr.txt"),
+        blacklist: include_str!("../../data/blacklist-fr.txt"),
         focus_patterns: &[],
         upper_overrides: &[],
         lower_overrides: &[],
@@ -242,6 +255,7 @@ static SPECS: [LanguageSpec; Language::ALL.len()] = [
         aliases: &["croatian", "hrvatski"],
         model: include_bytes!("../../data/model-hr.data"),
         wordlist: include_str!("../../data/wordlist-hr.txt"),
+        blacklist: "",
         focus_patterns: &[],
         upper_overrides: &[],
         lower_overrides: &[],
@@ -254,6 +268,7 @@ static SPECS: [LanguageSpec; Language::ALL.len()] = [
         aliases: &["hungarian", "magyar"],
         model: include_bytes!("../../data/model-hu.data"),
         wordlist: include_str!("../../data/wordlist-hu.txt"),
+        blacklist: "",
         focus_patterns: &[],
         upper_overrides: &[],
         lower_overrides: &[],
@@ -266,6 +281,7 @@ static SPECS: [LanguageSpec; Language::ALL.len()] = [
         aliases: &["armenian", "հայերեն"],
         model: include_bytes!("../../data/model-hy.data"),
         wordlist: include_str!("../../data/wordlist-hy.txt"),
+        blacklist: "",
         focus_patterns: &[],
         // The ligature `և` has no capital letter. keybr.com shows it as
         // `ԵՎ`, as reformed spelling capitalises it; Rust would give
@@ -282,6 +298,7 @@ static SPECS: [LanguageSpec; Language::ALL.len()] = [
         aliases: &["italian", "italiano"],
         model: include_bytes!("../../data/model-it.data"),
         wordlist: include_str!("../../data/wordlist-it.txt"),
+        blacklist: include_str!("../../data/blacklist-it.txt"),
         focus_patterns: &[],
         upper_overrides: &[],
         lower_overrides: &[],
@@ -294,6 +311,7 @@ static SPECS: [LanguageSpec; Language::ALL.len()] = [
         aliases: &["lithuanian", "lietuvių"],
         model: include_bytes!("../../data/model-lt.data"),
         wordlist: include_str!("../../data/wordlist-lt.txt"),
+        blacklist: "",
         focus_patterns: &[],
         upper_overrides: &[],
         lower_overrides: &[],
@@ -306,6 +324,7 @@ static SPECS: [LanguageSpec; Language::ALL.len()] = [
         aliases: &["latvian", "latviešu"],
         model: include_bytes!("../../data/model-lv.data"),
         wordlist: include_str!("../../data/wordlist-lv.txt"),
+        blacklist: "",
         focus_patterns: &[],
         upper_overrides: &[],
         lower_overrides: &[],
@@ -325,6 +344,7 @@ static SPECS: [LanguageSpec; Language::ALL.len()] = [
         ],
         model: include_bytes!("../../data/model-nb.data"),
         wordlist: include_str!("../../data/wordlist-nb.txt"),
+        blacklist: "",
         focus_patterns: &[],
         upper_overrides: &[],
         lower_overrides: &[],
@@ -337,6 +357,7 @@ static SPECS: [LanguageSpec; Language::ALL.len()] = [
         aliases: &["dutch", "nederlands"],
         model: include_bytes!("../../data/model-nl.data"),
         wordlist: include_str!("../../data/wordlist-nl.txt"),
+        blacklist: include_str!("../../data/blacklist-nl.txt"),
         focus_patterns: &[],
         upper_overrides: &[],
         lower_overrides: &[],
@@ -349,6 +370,7 @@ static SPECS: [LanguageSpec; Language::ALL.len()] = [
         aliases: &["polish", "polski"],
         model: include_bytes!("../../data/model-pl.data"),
         wordlist: include_str!("../../data/wordlist-pl.txt"),
+        blacklist: "",
         focus_patterns: &[],
         upper_overrides: &[],
         lower_overrides: &[],
@@ -361,6 +383,7 @@ static SPECS: [LanguageSpec; Language::ALL.len()] = [
         aliases: &["portuguese", "português"],
         model: include_bytes!("../../data/model-pt.data"),
         wordlist: include_str!("../../data/wordlist-pt.txt"),
+        blacklist: include_str!("../../data/blacklist-pt.txt"),
         focus_patterns: &[],
         upper_overrides: &[],
         lower_overrides: &[],
@@ -373,6 +396,7 @@ static SPECS: [LanguageSpec; Language::ALL.len()] = [
         aliases: &["romanian", "română"],
         model: include_bytes!("../../data/model-ro.data"),
         wordlist: include_str!("../../data/wordlist-ro.txt"),
+        blacklist: "",
         focus_patterns: &[],
         upper_overrides: &[],
         lower_overrides: &[],
@@ -385,6 +409,7 @@ static SPECS: [LanguageSpec; Language::ALL.len()] = [
         aliases: &["russian", "русский"],
         model: include_bytes!("../../data/model-ru.data"),
         wordlist: include_str!("../../data/wordlist-ru.txt"),
+        blacklist: include_str!("../../data/blacklist-ru.txt"),
         focus_patterns: &[],
         upper_overrides: &[],
         lower_overrides: &[],
@@ -398,6 +423,7 @@ static SPECS: [LanguageSpec; Language::ALL.len()] = [
         aliases: &["slovenian", "slovenščina"],
         model: include_bytes!("../../data/model-sl.data"),
         wordlist: include_str!("../../data/wordlist-sl.txt"),
+        blacklist: "",
         focus_patterns: &[],
         upper_overrides: &[],
         lower_overrides: &[],
@@ -410,6 +436,7 @@ static SPECS: [LanguageSpec; Language::ALL.len()] = [
         aliases: &["swedish", "svenska"],
         model: include_bytes!("../../data/model-sv.data"),
         wordlist: include_str!("../../data/wordlist-sv.txt"),
+        blacklist: include_str!("../../data/blacklist-sv.txt"),
         focus_patterns: &[],
         upper_overrides: &[],
         lower_overrides: &[],
@@ -422,6 +449,7 @@ static SPECS: [LanguageSpec; Language::ALL.len()] = [
         aliases: &["turkish", "türkçe"],
         model: include_bytes!("../../data/model-tr.data"),
         wordlist: include_str!("../../data/wordlist-tr.txt"),
+        blacklist: "",
         focus_patterns: &[],
         // Dotted and dotless i are separate letters, so `i` must become
         // `İ` and `I` must become `ı`; Rust would merge them.
@@ -436,6 +464,7 @@ static SPECS: [LanguageSpec; Language::ALL.len()] = [
         aliases: &["ukrainian", "українська"],
         model: include_bytes!("../../data/model-uk.data"),
         wordlist: include_str!("../../data/wordlist-uk.txt"),
+        blacklist: include_str!("../../data/blacklist-uk.txt"),
         focus_patterns: &[],
         upper_overrides: &[],
         lower_overrides: &[],
@@ -563,6 +592,12 @@ impl Language {
     /// Embedded word list (`wordlist-<code>.txt`), one word per line.
     pub fn wordlist(self) -> &'static str {
         self.spec().wordlist
+    }
+
+    /// keybr.com's offensive-word list for the language, one word per
+    /// line (`LanguageSpec::blacklist`); empty when upstream has none.
+    pub fn blacklist(self) -> &'static str {
+        self.spec().blacklist
     }
 
     /// Combination drills this language offers. The presets are English

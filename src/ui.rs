@@ -84,7 +84,7 @@ mod tests {
     use crate::engine::{Language, LessonType, TextType};
     use crate::events::AppEvent;
     use crate::metrics::KeyStats;
-    use crate::screens::settings::{LANGUAGE_ROW, THEME_ROW};
+    use crate::screens::settings::{CENSOR_ROW, LANGUAGE_ROW, THEME_ROW};
     use crate::update::update;
     use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     use ratatui::{
@@ -194,6 +194,7 @@ mod tests {
             (18, LANGUAGE_ROW, "> Language"),
             (12, LANGUAGE_ROW, "> Language"),
             (6, THEME_ROW, "> Theme"),
+            (6, CENSOR_ROW, "> Censor              [  Off  ]"),
             (1, LANGUAGE_ROW, "> Language"),
             (1, 0, "> Target WPM"),
         ] {
@@ -220,6 +221,7 @@ mod tests {
                 app.screen = AppScreen::Settings;
                 app.lesson_type = lesson_type;
                 app.settings_selection = 2;
+                app.censor = true;
                 let buffer = draw_at(&app, 120, 14);
                 let rows: Vec<String> = (0..14).map(|y| row_text(&buffer, y)).collect();
                 let case = format!("{language:?} {lesson_type:?}");
@@ -235,7 +237,17 @@ mod tests {
                 let lesson = format!("Lesson              [  {}  ]", lesson_type.label());
                 assert!(rows[language_row - 2].contains(&lesson), "{case}");
                 assert!(rows[language_row - 1].contains("Theme"), "{case}");
-                assert!(rows[language_row - 3].contains("Punctuation"), "{case}");
+                let censor = &rows[language_row - 3];
+                assert!(censor.contains("Censor              [  On  ]"), "{case}");
+                let censor_hint = match lesson_type {
+                    LessonType::Numbers => hint,
+                    LessonType::Guided if language.blacklist().is_empty() => {
+                        "No list for this language"
+                    }
+                    LessonType::Guided => "Left/Right to toggle",
+                };
+                assert!(censor.contains(censor_hint), "{case}: {censor}");
+                assert!(rows[language_row - 4].contains("Punctuation"), "{case}");
                 assert!(
                     rows[language_row + 1..]
                         .iter()

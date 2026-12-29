@@ -18,12 +18,12 @@ use taria_ratatui::taria::{Action, Node, Role};
 use crate::app::{App, AppScreen, ErrorMode};
 use crate::components::progress::{table_keys, tier_for};
 use crate::components::settings::{
-    chance_value, focus_letter_value, focus_pattern_value, unused_row_note,
+    censor_value, chance_value, focus_letter_value, focus_pattern_value,
 };
 use crate::engine::scheduler::forced_extra_letters;
 use crate::engine::LessonType;
 use crate::screens::menu::MENU_ITEMS;
-use crate::screens::settings::{row_applies, SETTINGS_COUNT};
+use crate::screens::settings::{unused_row_note, SETTINGS_COUNT};
 
 /// Id space for the main menu's rows: `menu-start-practice`, and so on.
 ///
@@ -49,6 +49,7 @@ pub const SETTING_SLUGS: [&str; SETTINGS_COUNT] = [
     "focus-pattern",
     "capitals",
     "punctuation",
+    "censor",
     "lesson",
     "theme",
     "language",
@@ -268,6 +269,7 @@ fn settings_nodes(app: &App) -> Vec<Node> {
         ("Focus pattern", focus_pattern_value(app)),
         ("Capitals", chance_value(app.capitals)),
         ("Punctuation", chance_value(app.punctuation)),
+        ("Censor", censor_value(app)),
         ("Lesson", app.lesson_type.label().to_string()),
         ("Theme", app.theme.label().to_string()),
         ("Language", app.language.display_name().to_string()),
@@ -282,13 +284,11 @@ fn settings_nodes(app: &App) -> Vec<Node> {
                 Action::Custom("increase".into()),
                 Action::Custom("decrease".into()),
             ]);
-        // A row that does not shape this lesson type's text is dimmed on
-        // screen but still editable, so it is not `disabled` (which would
-        // strip its actions): the description says why it is dimmed.
-        if row_applies(i, app.lesson_type) {
-            row
+        // Keep actions available on dimmed rows.
+        if let Some(note) = unused_row_note(i, app.lesson_type, app.language) {
+            row.description(note)
         } else {
-            row.description(unused_row_note(app))
+            row
         }
     });
     vec![Node::new("settings", Role::List)
@@ -514,6 +514,7 @@ mod tests {
                 ("setting-focus-pattern", "None yet", false),
                 ("setting-capitals", "25%", false),
                 ("setting-punctuation", "5%", false),
+                ("setting-censor", "Off", false),
                 ("setting-lesson", lesson_type.label(), true),
                 ("setting-theme", "Default", true),
                 ("setting-language", "English", true),
@@ -618,14 +619,30 @@ mod tests {
     }
 
     #[test]
-    fn language_row_publishes_the_practice_language() {
+    fn language_and_censor_rows_reflect_the_practice_language() {
         for &language in crate::engine::Language::ALL {
             let mut app = App::new_with_language(35, ErrorMode::ForgiveMistakes, None, language);
             app.screen = AppScreen::Settings;
+            app.censor = true;
             let nodes = build_nodes(&app);
             assert_eq!(
-                find(&nodes, "setting-language").unwrap().value.as_deref(),
-                Some(language.display_name())
+                find(&nodes, "setting-language")
+                    .unwrap_or_else(|| panic!("{language:?}: missing Language row"))
+                    .value
+                    .as_deref(),
+                Some(language.display_name()),
+                "{language:?}"
+            );
+            let censor = find(&nodes, "setting-censor")
+                .unwrap_or_else(|| panic!("{language:?}: missing Censor row"));
+            assert_eq!(censor.value.as_deref(), Some("On"), "{language:?}");
+            assert_eq!(
+                censor.description.as_deref(),
+                language
+                    .blacklist()
+                    .is_empty()
+                    .then_some("No list for this language"),
+                "{language:?}"
             );
         }
     }

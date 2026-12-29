@@ -16,6 +16,7 @@ Open Settings from the main menu. Every change is saved to `config.toml` at once
 | Focus pattern | Off, or a combination drill on offer | Off |
 | Capitals | 0% to 100%, in steps of 5% | 0% |
 | Punctuation | 0% to 100%, in steps of 5% | 0% |
+| Censor | On or Off | Off |
 | Lesson | Guided or Numbers | Guided |
 | Theme | Default, Midnight, Ocean or Forest | Default |
 | Language | The [languages](../README.md#languages), each by its own name | English |
@@ -28,7 +29,8 @@ Open Settings from the main menu. Every change is saved to `config.toml` at once
 - **Focus pattern** pins a combination drill: every word contains the bigram or ends with the ending. It reads `None yet` until a drill is on offer (see `focus_pattern` below).
 - **Capitals** is the chance that a lesson word starts with a capital letter. Case must match.
 - **Punctuation** is the chance that a lesson word gets one mark: `, . ! ? ; : ' " -`, with `,` and `.` most often. Quotes wrap the word, `-` joins it to the next word, and the other marks follow it. Russian, Ukrainian and Latvian lessons never use `'`. Capitals and marks count toward a lesson's speed and accuracy, but they never change which letters unlock or get the focus.
-- **Lesson** picks the kind of lesson, starting with the next one. Guided is the adaptive lesson that [How it adapts](../README.md#how-it-adapts) describes. Numbers is about 50 digits in groups of 3 to 6, as on keybr.com. It teaches all ten digits from the start, with no unlocking and no focus key, so the rows Fragment Length to Punctuation do not apply and say so.
+- **Censor** skips generated words on keybr.com's offensive-word list. Dictionary words stay unchanged. Only Dutch, English (`en`), French, German, Italian, Portuguese, Russian, Spanish, Swedish and Ukrainian have lists. For other languages, including English (UK), your choice is saved but has no effect.
+- **Lesson** picks the kind of lesson, starting with the next one. Guided is the adaptive lesson that [How it adapts](../README.md#how-it-adapts) describes. Numbers is about 50 digits in groups of 3 to 6, as on keybr.com. It uses all ten digits from the start without a focus key and ignores the settings from Fragment Length through Censor.
 - **Theme** changes colors across the app immediately. Default and Ocean keep your terminal background, and all themes use named ANSI colors. When space allows, **Palette** previews the text, background and key heatmap. Short terminals keep the selected row in view.
 - **Language** switches at once and loads that language's own stats.
 
@@ -67,6 +69,7 @@ theme = "ocean"
 | `focus_pattern` | string | unset | One of the drills below. It wins over `focus_letter` |
 | `capitals` | float | `0.0` | `0.0` to `1.0`: the chance that a lesson word starts with a capital letter. Values outside the range are clamped |
 | `punctuation` | float | `0.0` | `0.0` to `1.0`: the chance that a lesson word gets a punctuation mark. Values outside the range are clamped |
+| `censor` | boolean | `false` | `true` enables [Censor](#settings-screen). The key is omitted when off |
 | `lesson_type` | string | `"guided"` | `"guided"` or `"numbers"`. An unknown one falls back to guided with a warning |
 | `theme` | string | `"default"` | `"default"`, `"midnight"`, `"ocean"` or `"forest"`. An unknown one falls back to default with a warning. The default key is omitted when saving |
 | `language` | string | `"en"` | A code from [Languages](../README.md#languages), or a language name. An unknown one falls back to English with a warning |

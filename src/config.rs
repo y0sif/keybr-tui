@@ -70,6 +70,10 @@ fn is_zero(value: &f64) -> bool {
     *value == 0.0
 }
 
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
 /// Serializable error mode for config file.
 #[derive(Debug, Default, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
@@ -153,6 +157,10 @@ pub struct Config {
     )]
     pub punctuation: f64,
 
+    /// Filter generated words against the language's blacklist. Omitted when off.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub censor: bool,
+
     /// Color theme, a [`Theme`](crate::app::Theme) config value. Kept as
     /// the raw string so an unknown value costs only the theme, not the
     /// rest of the file. Omitted for Default to keep existing files
@@ -197,6 +205,7 @@ impl Default for Config {
             focus_pattern: None,
             capitals: 0.0,
             punctuation: 0.0,
+            censor: false,
             theme: default_theme(),
             language: default_language(),
             lesson_type: default_lesson_type(),
@@ -271,6 +280,7 @@ mod tests {
             focus_pattern: None,
             capitals: 0.0,
             punctuation: 0.0,
+            censor: true,
             theme: "ocean".to_string(),
             language: "en".to_string(),
             lesson_type: "numbers".to_string(),
@@ -285,6 +295,7 @@ mod tests {
         assert_eq!(deserialized.alphabet_size, 0.35);
         assert_eq!(deserialized.focus_letter, Some('c'));
         assert_eq!(deserialized.focus_pattern, None);
+        assert!(deserialized.censor);
         assert_eq!(deserialized.theme, "ocean");
         assert_eq!(deserialized.lesson_type, "numbers");
     }
@@ -446,6 +457,7 @@ mod tests {
         assert!(cfg.natural_words);
         assert_eq!(cfg.daily_goal_minutes, 30);
         assert_eq!(cfg.alphabet_size, 0.0);
+        assert!(!cfg.censor);
         assert_eq!(cfg.theme, "default");
     }
 

@@ -29,6 +29,7 @@ impl App {
         self.scheduler.alphabet_size = config.alphabet_size;
         self.capitals = config.capitals;
         self.punctuation = config.punctuation;
+        self.censor = config.censor;
         // Re-run the scheduler now that the configured alphabet_size is in
         // place: the constructor ran it with the default (0.0), so letters
         // force-unlocked by alphabet_size are not yet in `active_keys`. This
@@ -240,6 +241,7 @@ impl App {
             focus_pattern,
             capitals: self.capitals,
             punctuation: self.punctuation,
+            censor: self.censor,
             theme: self.theme.config_value().to_string(),
             language: self.language.code().to_string(),
             lesson_type: self.lesson_type.config_value().to_string(),
@@ -390,6 +392,7 @@ mod tests {
 
         let tr = en.switched_to(Language::Turkish, None);
         assert_eq!(tr.language, Language::Turkish);
+        assert!(!tr.censor);
         assert!(tr.per_key_stats.is_empty());
         assert_eq!(tr.lesson_count, 0);
         assert!(tr.last_lesson.is_none());
@@ -409,6 +412,7 @@ mod tests {
         en.scheduler.alphabet_size = 0.25;
         en.capitals = 0.3;
         en.punctuation = 0.15;
+        en.censor = true;
         en.lesson_type = LessonType::Numbers;
         en.theme = crate::app::Theme::Ocean;
 
@@ -423,6 +427,8 @@ mod tests {
         assert_eq!(de.scheduler.alphabet_size, 0.25);
         assert_eq!(de.capitals, 0.3);
         assert_eq!(de.punctuation, 0.15);
+        assert!(de.censor);
+        assert!(de.generator.censor(), "applied, not only stored");
         assert_eq!(de.lesson_type, LessonType::Numbers);
         assert_eq!(de.theme, crate::app::Theme::Ocean);
         assert_eq!(de.to_config().lesson_type, "numbers");
