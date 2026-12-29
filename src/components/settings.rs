@@ -1,68 +1,16 @@
+pub(crate) mod rows;
+
 use ratatui::{
-    layout::{Alignment, Constraint, Direction, Layout, Rect},
+    layout::{Constraint, Rect},
     style::{Modifier, Style},
-    text::{Line, Span, Text},
-    widgets::Paragraph,
+    text::{Line, Span},
+    widgets::{Paragraph, Wrap},
     Frame,
 };
 
 use super::theme::palette;
-use crate::app::{App, ErrorMode};
-use crate::engine::filter::FocusRule;
-use crate::engine::scheduler::forced_extra_letters;
-use crate::screens::settings::{unused_row_note, SETTINGS_COUNT};
-
-/// Value shown by the "Focus letter" row: the pinned letter, or "Auto"
-/// when the scheduler picks. A pattern pin shares the same field, and
-/// reads as Auto here, so exactly one of the two rows ever shows a value.
-///
-/// `pub(crate)` so the taria tree (`crate::tree`, unix only) publishes the
-/// string the human sees, from one definition.
-pub(crate) fn focus_letter_value(app: &App) -> String {
-    match app.manual_focus {
-        Some(FocusRule::Key(c)) => app.language.upper(c),
-        _ => "Auto".to_string(),
-    }
-}
-
-/// Value shown by the "Focus pattern" row: the pinned drill's label, or
-/// "Off" when no pattern is pinned.
-///
-/// "None yet" replaces "Off" when the unlocked alphabet cannot fill any
-/// drill, which is the normal state of an early profile. An empty box
-/// there would read as a bug rather than as a row with nothing to offer.
-///
-/// A pinned pattern is shown only while it is still on offer, the same
-/// test `App::effective_focus` applies, so this row can never name a
-/// drill the generator is not running. `available_patterns` is stored
-/// state, so both tests are slice scans over a handful of entries.
-pub(crate) fn focus_pattern_value(app: &App) -> String {
-    match app.manual_focus {
-        Some(rule @ (FocusRule::Contains(_) | FocusRule::Suffix(_)))
-            if app.available_patterns().contains(&rule) =>
-        {
-            rule.label_in(app.language)
-        }
-        _ if app.available_patterns().is_empty() => "None yet".to_string(),
-        _ => "Off".to_string(),
-    }
-}
-
-/// Value shown by the "Censor" row: `On` or `Off`. `pub(crate)` for the
-/// taria tree, as above.
-pub(crate) fn censor_value(app: &App) -> String {
-    if app.censor {
-        "On".to_string()
-    } else {
-        "Off".to_string()
-    }
-}
-
-/// Value shown by the "Capitals" and "Punctuation" rows: the chance as a
-/// whole percent, `25%`. `pub(crate)` for the taria tree, as above.
-pub(crate) fn chance_value(chance: f64) -> String {
-    format!("{:.0}%", chance * 100.0)
-}
+use crate::app::App;
+use crate::screens::settings::{SETTINGS_COUNT, THEME_ROW};
 
 /// A live sample of the active theme: app background, normal and dim text,
 /// the locked-key color, then all five heatmap gradient steps. The numeric
@@ -99,142 +47,125 @@ fn palette_preview(app: &App) -> Line<'static> {
 }
 
 pub fn render(app: &App, frame: &mut Frame, area: Rect) {
+    if area.is_empty() {
+        return;
+    }
     let colors = palette(app.theme);
-    let v_chunks = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([
-            Constraint::Percentage(30),
-            // Title, preview, hint, three gaps and one line of slack.
-            Constraint::Min(SETTINGS_COUNT as u16 + 7),
-            Constraint::Percentage(30),
-        ])
-        .split(area);
+    let text = Style::default().fg(colors.text);
+    let dim = Style::default().fg(colors.dim);
+    let bold = text.add_modifier(Modifier::BOLD);
+    let rows = rows::rows(app);
+    let selected = app.settings_selection;
+    let height = usize::from(area.height);
 
-    let inner = centered_rect(v_chunks[1], 60);
-
-    // Give controls priority. If even those do not fit, scroll just
-    // enough to keep the selected row visible.
-    let height = usize::from(inner.height);
-    let first = (app.settings_selection + 1).saturating_sub(height);
-    let spare = height.saturating_sub(SETTINGS_COUNT);
-    let mut lines: Vec<Line> = Vec::new();
-    if spare >= 3 {
-        lines.push(Line::from(Span::styled(
-            "Settings",
-            Style::default()
-                .fg(colors.text)
-                .add_modifier(Modifier::BOLD),
-        )));
-    }
-    if spare >= 4 {
-        lines.push(Line::from(""));
-    }
-
-    let mode_label = match app.error_mode {
-        ErrorMode::ForgiveMistakes => "Forgive Mistakes",
-        ErrorMode::StopOnError => "Stop On Error",
+    // Give the longest label and value room before adding the section column.
+    let (width, section_width, label_width): (u16, usize, usize) = match area.width {
+        66.. => (62, 15, 23),
+        60.. => (56, 11, 19),
+        48.. => (area.width, 11, 19),
+        34.. => (area.width, 0, 16),
+        _ => (area.width, 0, 0),
     };
-    let extra = forced_extra_letters(app.language, app.alphabet_size);
-    // Each row's label, padded to its value, its value and the verb of its
-    // Left/Right hint, in `screens::settings` row order.
-    let rows: [(&str, String, &str); SETTINGS_COUNT] = [
-        (
-            "Target WPM         ",
-            app.target_wpm().to_string(),
-            "adjust",
-        ),
-        ("Error Mode         ", mode_label.to_string(), "toggle"),
-        (
-            "Fragment Length     ",
-            app.fragment_length.to_string(),
-            "adjust",
-        ),
-        // Extra letters force-included beyond the 6 starters
-        (
-            "Alphabet size       ",
-            format!("+{extra} letters"),
-            "adjust",
-        ),
-        // A manual pin overriding the scheduler's auto pick
-        ("Focus letter        ", focus_letter_value(app), "adjust"),
-        // A combination drill: a bigram reach or a word ending
-        ("Focus pattern       ", focus_pattern_value(app), "adjust"),
-        // The chance a lesson word gets a capital, or a mark
-        ("Capitals            ", chance_value(app.capitals), "adjust"),
-        (
-            "Punctuation         ",
-            chance_value(app.punctuation),
-            "adjust",
-        ),
-        // keybr.com's offensive-word filter for the phonetic model
-        ("Censor              ", censor_value(app), "toggle"),
-        (
-            "Lesson              ",
-            app.lesson_type.label().to_string(),
-            "switch",
-        ),
-        (
-            "Theme             ",
-            app.theme.label().to_string(),
-            "switch",
-        ),
-        // Each language has its own stats, loaded when switched to
-        (
-            "Language            ",
-            app.language.display_name().to_string(),
-            "switch",
-        ),
-    ];
-    for (row, (label, value, verb)) in rows.into_iter().enumerate().skip(first) {
-        let selected = app.settings_selection == row;
-        let note = unused_row_note(row, app.lesson_type, app.language);
-        // Unused rows stay dim even when selected. Bold still marks the selection.
-        let fg = if selected && note.is_none() {
-            colors.text
-        } else {
-            colors.dim
-        };
-        let mut style = Style::default().fg(fg);
-        if selected {
-            style = style.add_modifier(Modifier::BOLD);
-        }
-        let marker = if selected { "> " } else { "  " };
-        let hint = note.map_or_else(|| format!("Left/Right to {verb}"), str::to_owned);
-        lines.push(Line::from(vec![
-            Span::styled(format!("{marker}{label}"), style),
-            Span::styled(format!("[  {value}  ]"), style),
-            Span::styled(format!("     {hint}"), Style::default().fg(colors.dim)),
-        ]));
-    }
 
-    if spare >= 5 {
-        lines.push(Line::from(""));
-    }
+    // Reserve the same space for all selections so the list stays still
+    // when the palette appears. Narrow terminals wrap help onto two lines.
+    let footer = usize::from(height >= 3 && width >= 8);
+    let wrap_help = rows
+        .iter()
+        .any(|row| row.description.len() > usize::from(width));
+    let help = 1 + usize::from(wrap_help);
+    let extra_line = usize::from(height > SETTINGS_COUNT + footer + help);
+    let details = if width >= 32 {
+        (help + extra_line).min(height.saturating_sub(footer + 1))
+    } else {
+        0
+    };
+    let room = height - footer - details;
+    let first = (selected + 1).saturating_sub(room);
+    let spare = room.saturating_sub(SETTINGS_COUNT);
+    let gaps = rows
+        .windows(2)
+        .filter(|w| w[0].section != w[1].section)
+        .count();
+    let mut lines = Vec::new();
     if spare >= 1 {
-        lines.push(palette_preview(app));
+        lines.push(Line::from(Span::styled("Settings", bold)));
     }
-    if spare >= 6 {
-        lines.push(Line::from(""));
+    if spare >= 3 {
+        lines.push(Line::default());
     }
+
+    for (i, row) in rows.iter().enumerate().skip(first).take(room) {
+        let start = i == first || row.section != rows[i - 1].section;
+        if start && i != first && spare >= 3 + gaps {
+            lines.push(Line::default());
+        }
+        let mut spans = Vec::new();
+        if section_width > 0 {
+            let section = if start { row.section } else { "" };
+            let style = if row.section == rows[selected].section {
+                bold
+            } else {
+                dim
+            };
+            spans.push(Span::styled(format!("{section:<section_width$}"), style));
+        }
+
+        let mut style = if row.unused { dim } else { text };
+        let marker = if i == selected {
+            style = style.add_modifier(Modifier::BOLD);
+            "> "
+        } else {
+            "  "
+        };
+        let padding = label_width.max(row.label.len() + 1);
+        spans.push(Span::styled(
+            format!("{marker}{:<padding$}{}", row.label, row.value),
+            style,
+        ));
+        lines.push(Line::from(spans));
+    }
+
     if spare >= 2 {
-        lines.push(Line::from(Span::styled(
-            "[Esc] Back to menu",
-            Style::default().fg(colors.dim),
-        )));
+        lines.push(Line::default());
     }
+    let gap = usize::from(spare >= 4 + gaps);
+    let total = lines.len() + details + gap + footer;
+    let inner = area.centered(Constraint::Length(width), Constraint::Length(total as u16));
+    let y = inner.y + lines.len() as u16;
+    frame.render_widget(Paragraph::new(lines), inner);
 
-    let para = Paragraph::new(Text::from(lines)).alignment(Alignment::Center);
-    frame.render_widget(para, inner);
-}
-
-fn centered_rect(area: Rect, max_width_pct: u16) -> Rect {
-    let h_split = Layout::default()
-        .direction(Direction::Horizontal)
-        .constraints([
-            Constraint::Percentage((100 - max_width_pct) / 2),
-            Constraint::Percentage(max_width_pct),
-            Constraint::Percentage((100 - max_width_pct) / 2),
-        ])
-        .split(area);
-    h_split[1]
+    // Share the last line of help with the preview on short terminals.
+    let preview = (selected == THEME_ROW && details > 0)
+        .then(|| palette_preview(app))
+        .filter(|line| line.width() <= usize::from(width));
+    let help_height = details - usize::from(preview.is_some());
+    let description = rows[selected].description;
+    if help_height >= 2 || (help_height == 1 && description.len() <= usize::from(width)) {
+        frame.render_widget(
+            Paragraph::new(description)
+                .style(text)
+                .wrap(Wrap { trim: true }),
+            Rect::new(inner.x, y, width, help_height as u16),
+        );
+    }
+    if let Some(mut sample) = preview {
+        if details == 1 && description.len() + 2 + sample.width() <= usize::from(width) {
+            sample
+                .spans
+                .insert(0, Span::styled(format!("{description}  "), text));
+        }
+        frame.render_widget(sample, Rect::new(inner.x, y + details as u16 - 1, width, 1));
+    }
+    if footer > 0 {
+        let keys = match width {
+            32.. => "↑↓ Move    ←→ Change    Esc Back",
+            26.. => "↑↓ Move ←→ Change Esc Back",
+            _ => "Esc Back",
+        };
+        frame.render_widget(
+            Span::styled(keys, dim),
+            Rect::new(inner.x, inner.bottom() - 1, width, 1),
+        );
+    }
 }

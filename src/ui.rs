@@ -184,8 +184,8 @@ mod tests {
         }
     }
 
-    /// Settings keeps the selection visible even when the rows must scroll.
-    /// At 14 lines the whole list, preview and hint fit without blank lines.
+    /// The grouped list keeps values aligned and the selected row visible
+    /// as the terminal shrinks, down to a single line.
     #[test]
     fn short_terminal_settings_keep_the_selection_visible() {
         let mut app = App::new();
@@ -193,85 +193,99 @@ mod tests {
         for (height, selection, marker) in [
             (18, LANGUAGE_ROW, "> Language"),
             (12, LANGUAGE_ROW, "> Language"),
-            (6, THEME_ROW, "> Theme"),
-            (6, CENSOR_ROW, "> Censor              [  Off  ]"),
+            (10, THEME_ROW, "> Theme"),
+            (6, CENSOR_ROW, "> Censor"),
             (1, LANGUAGE_ROW, "> Language"),
             (1, 0, "> Target WPM"),
         ] {
             app.settings_selection = selection;
-            let buffer = draw_at(&app, 120, height);
+            let buffer = draw_at(&app, 40, height);
             assert!(
                 (0..height).any(|y| row_text(&buffer, y).contains(marker)),
                 "{height} lines: missing {marker}"
             );
+            if selection == THEME_ROW {
+                assert!(row_text(&buffer, height - 3).contains("Change app colors."));
+                assert!(row_text(&buffer, height - 2).contains("Palette"));
+            }
+        }
+
+        for (width, height) in [(60, 14), (80, 24)] {
+            for selection in [0, THEME_ROW] {
+                app.settings_selection = selection;
+                let buffer = draw_at(&app, width, height);
+                let rows: Vec<_> = (0..height).map(|y| row_text(&buffer, y)).collect();
+                let case = format!("{width}x{height} selection {selection}");
+                let row = |label: &str| {
+                    rows.iter()
+                        .find(|r| r.contains(label))
+                        .unwrap_or_else(|| panic!("{case}: missing {label} in {rows:#?}"))
+                };
+                let column = row("Error Mode")
+                    .find("Forgive Mistakes")
+                    .unwrap_or_else(|| panic!("{case}: clipped Error Mode"));
+                for (group, label, value) in [
+                    ("Practice", "Target WPM", "35"),
+                    ("Focus", "Alphabet size", "+0 letters"),
+                    ("Words", "Capitals", "0%"),
+                    ("General", "Lesson", "Guided"),
+                ] {
+                    assert!(row(label).contains(group), "{case}: missing {group}");
+                    assert_eq!(row(label).find(value), Some(column), "{case}: {label}");
+                }
+                assert_eq!(row("Theme").find("Default"), Some(column), "{case}");
+                let palette = rows.iter().any(|r| r.contains("Palette"));
+                assert_eq!(palette, selection == THEME_ROW, "{case}");
+                if !palette {
+                    row("A higher speed target delays new letters.");
+                } else {
+                    assert_eq!(
+                        row("Change app colors.").contains("Palette"),
+                        height == 14,
+                        "{case}"
+                    );
+                }
+                let footer = row("Move");
+                assert!(
+                    footer.contains("Change") && footer.contains("Esc"),
+                    "{case}"
+                );
+            }
         }
 
         for &language in Language::ALL {
-            // (lesson type, the selected Fragment Length row's color, hint)
-            for (lesson_type, fg, hint) in [
-                (LessonType::Guided, Color::White, "Left/Right to adjust"),
-                (
-                    LessonType::Numbers,
-                    Color::DarkGray,
-                    "Not used by Numbers lessons",
-                ),
-            ] {
-                let mut app =
-                    App::new_with_language(35, ErrorMode::ForgiveMistakes, None, language);
-                app.screen = AppScreen::Settings;
-                app.lesson_type = lesson_type;
-                app.settings_selection = 2;
-                app.censor = true;
-                let buffer = draw_at(&app, 120, 14);
-                let rows: Vec<String> = (0..14).map(|y| row_text(&buffer, y)).collect();
-                let case = format!("{language:?} {lesson_type:?}");
-
-                let language_row = rows
-                    .iter()
-                    .position(|r| r.contains("Language"))
-                    .unwrap_or_else(|| panic!("{case}: no Language row in {rows:#?}"));
+            let mut app = App::new_with_language(35, ErrorMode::ForgiveMistakes, None, language);
+            app.screen = AppScreen::Settings;
+            app.settings_selection = CENSOR_ROW;
+            app.censor = true;
+            for &lesson in LessonType::ALL {
+                app.lesson_type = lesson;
+                let case = format!("{language:?} {lesson:?}");
+                let buffer = draw_at(&app, 60, 14);
+                let rows: Vec<_> = (0..14).map(|y| row_text(&buffer, y)).collect();
                 assert!(
-                    rows[language_row].contains(language.display_name()),
+                    rows.iter()
+                        .any(|r| r.contains("Language") && r.contains(language.display_name())),
                     "{case}"
                 );
-                let lesson = format!("Lesson              [  {}  ]", lesson_type.label());
-                assert!(rows[language_row - 2].contains(&lesson), "{case}");
-                assert!(rows[language_row - 1].contains("Theme"), "{case}");
-                let censor = &rows[language_row - 3];
-                assert!(censor.contains("Censor              [  On  ]"), "{case}");
-                let censor_hint = match lesson_type {
-                    LessonType::Numbers => hint,
-                    LessonType::Guided if language.blacklist().is_empty() => {
-                        "No list for this language"
-                    }
-                    LessonType::Guided => "Left/Right to toggle",
-                };
-                assert!(censor.contains(censor_hint), "{case}: {censor}");
-                assert!(rows[language_row - 4].contains("Punctuation"), "{case}");
-                assert!(
-                    rows[language_row + 1..]
-                        .iter()
-                        .any(|r| r.contains("Palette")),
-                    "{case}: palette clipped in {rows:#?}"
-                );
-                assert!(
-                    rows[language_row + 1..]
-                        .iter()
-                        .any(|r| r.contains("[Esc] Back to menu")),
-                    "{case}: hint clipped in {rows:#?}"
-                );
-
-                // Blank up to the marker, so its byte offset is its column.
                 let (x, y) = rows
                     .iter()
                     .enumerate()
-                    .find_map(|(y, r)| Some((r.find("> Fragment Length")?, y)))
-                    .unwrap_or_else(|| panic!("{case}: no selected row in {rows:#?}"));
-                assert_eq!(buffer[(x as u16, y as u16)].fg, fg, "{case}");
-                assert!(rows[y].contains(hint), "{case}: {}", rows[y]);
-                // An unselected row of the same kind carries the same hint.
-                let alphabet = rows.iter().find(|r| r.contains("Alphabet size"));
-                assert!(alphabet.is_some_and(|r| r.contains(hint)), "{case}");
+                    .find_map(|(y, r)| Some((r.find("> Censor")?, y)))
+                    .unwrap_or_else(|| panic!("{case}: no selected Censor in {rows:#?}"));
+                assert!(rows[y].contains("On"), "{case}");
+                let (fg, help) = match lesson {
+                    LessonType::Numbers => (Color::DarkGray, "Not used by Numbers lessons"),
+                    LessonType::Guided if language.blacklist().is_empty() => {
+                        (Color::DarkGray, "No list for this language")
+                    }
+                    LessonType::Guided => (Color::White, "generated"),
+                };
+                assert_eq!(buffer[((x + 2) as u16, y as u16)].fg, fg, "{case}");
+                assert!(
+                    rows.iter().any(|r| r.contains(help)),
+                    "{case}: missing {help}"
+                );
             }
         }
     }
@@ -419,6 +433,7 @@ mod tests {
     fn settings_palette_preview_tracks_every_theme() {
         let mut app = App::new();
         app.screen = AppScreen::Settings;
+        app.settings_selection = THEME_ROW;
         for &selected in Theme::ALL {
             app.theme = selected;
             let buffer = draw(&app, 120);

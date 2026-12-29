@@ -4,7 +4,7 @@ keybr-tui runs with no configuration. Change settings on the Settings screen; ed
 
 ## Settings screen
 
-Open Settings from the main menu. Every change is saved to `config.toml` at once.
+Open Settings from the main menu. Practice, Focus, Words and General form one list. Select a row to see what it does or why it has no effect on the current lesson. Every change is saved to `config.toml` at once.
 
 | Row | Values | Default |
 |---|---|---|
@@ -21,9 +21,9 @@ Open Settings from the main menu. Every change is saved to `config.toml` at once
 | Theme | Default, Midnight, Ocean or Forest | Default |
 | Language | The [languages](../README.md#languages), each by its own name | English |
 
-- **Target WPM** is the speed a letter must reach to count as learned, so a higher target unlocks new letters later.
+- **Target WPM** is the speed each letter or digit must reach to count as learned. In Guided lessons, a higher target unlocks new letters later.
 - **Error Mode**: Forgive Mistakes marks a wrong key and moves on; Stop On Error holds the cursor until you type the right key.
-- **Fragment Length** is the number of characters in one lesson.
+- **Fragment Length** sets the minimum number of characters in a Guided lesson. The lesson always finishes the last word.
 - **Alphabet size** unlocks letters ahead of time, in unlock order, without earning them. Lowering it never locks a letter again.
 - **Focus letter** pins the focus on one unlocked letter, so every word contains it. Auto lets keybr-tui pick your weakest letter.
 - **Focus pattern** pins a combination drill: every word contains the bigram or ends with the ending. It reads `None yet` until a drill is on offer (see `focus_pattern` below).
@@ -31,7 +31,7 @@ Open Settings from the main menu. Every change is saved to `config.toml` at once
 - **Punctuation** is the chance that a lesson word gets one mark: `, . ! ? ; : ' " -`, with `,` and `.` most often. Quotes wrap the word, `-` joins it to the next word, and the other marks follow it. Russian, Ukrainian and Latvian lessons never use `'`. Capitals and marks count toward a lesson's speed and accuracy, but they never change which letters unlock or get the focus.
 - **Censor** skips generated words on keybr.com's offensive-word list. Dictionary words stay unchanged. Only Dutch, English (`en`), French, German, Italian, Portuguese, Russian, Spanish, Swedish and Ukrainian have lists. For other languages, including English (UK), your choice is saved but has no effect.
 - **Lesson** picks the kind of lesson, starting with the next one. Guided is the adaptive lesson that [How it adapts](../README.md#how-it-adapts) describes. Numbers is about 50 digits in groups of 3 to 6, as on keybr.com. It uses all ten digits from the start without a focus key and ignores the settings from Fragment Length through Censor.
-- **Theme** changes colors across the app immediately. Default and Ocean keep your terminal background, and all themes use named ANSI colors. When space allows, **Palette** previews the text, background and key heatmap. Short terminals keep the selected row in view.
+- **Theme** changes colors across the app immediately. Default and Ocean keep your terminal background, and all themes use named ANSI colors. Select Theme to preview the text, background and key heatmap when space allows.
 - **Language** switches at once and loads that language's own stats.
 
 The focus letter and the focus pattern share one pin: setting one clears the other.
@@ -61,7 +61,7 @@ theme = "ocean"
 |---|---|---|---|
 | `target_wpm` | integer | `35` | Target speed in words per minute |
 | `error_mode` | string | `"forgive-mistakes"` | `"forgive-mistakes"` or `"stop-on-error"` |
-| `fragment_length` | integer | `100` | Characters per lesson |
+| `fragment_length` | integer | `100` | Minimum characters per Guided lesson |
 | `natural_words` | boolean | `true` | `true`: real words that fit your letters, with phonetic pseudo-words added when fewer than 15 fit. `false`: phonetic pseudo-words only |
 | `daily_goal_minutes` | integer | `30` | Minutes of practice per day for the dashboard's daily goal; `0` hides it |
 | `alphabet_size` | float | `0.0` | `0.0` to `1.0`: the share of the letters past the six starters to unlock ahead of time. Values outside the range are clamped |
