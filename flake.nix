@@ -24,7 +24,7 @@
 
         packages.default = pkgs.rustPlatform.buildRustPackage {
           pname = "keybr-tui";
-          version = "0.4.0";
+          version = "0.4.1";
           src = ./.;
           cargoLock.lockFile = ./Cargo.lock;
           meta = with pkgs.lib; {
