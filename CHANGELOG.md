@@ -20,9 +20,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - [Settings](docs/configuration.md#settings-screen) groups related options
   and explains the selected row. All 12 settings fit in a 60×14 terminal.
+- The main menu shows your lesson type, language and target speed. The
+  menu and practice screens use shorter key hints on small terminals.
 
 ### Fixed
 
+- Guided and Numbers lessons keep the next character in view as you type,
+  backspace or resize the terminal.
 - Guided lessons use the language's phonetic model to pick word beginnings
   containing the focus letter. When every start stalls and no words are
   available, lessons can use three-letter endings from the same model.

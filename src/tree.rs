@@ -16,6 +16,7 @@ use taria_ratatui::taria::id::IdSpace;
 use taria_ratatui::taria::{Action, Node, Role};
 
 use crate::app::{App, AppScreen};
+use crate::components::menu::lesson_summary;
 use crate::components::progress::{table_keys, tier_for};
 use crate::components::settings::rows::rows;
 use crate::engine::LessonType;
@@ -107,10 +108,15 @@ pub fn build_nodes(app: &App) -> Vec<Node> {
 
 fn menu_nodes(app: &App) -> Vec<Node> {
     let items = MENU_ITEMS.iter().enumerate().map(|(i, &item)| {
-        Node::new(menu_item_id(i), Role::ListItem)
+        let node = Node::new(menu_item_id(i), Role::ListItem)
             .label(item)
             .focused(i == app.menu_selection)
-            .actions([Action::Select, Action::Activate])
+            .actions([Action::Select, Action::Activate]);
+        if i == 0 {
+            node.description(lesson_summary(app, u16::MAX))
+        } else {
+            node
+        }
     });
     vec![Node::new("menu", Role::List)
         .label("Main menu")
@@ -332,9 +338,20 @@ mod tests {
     }
 
     #[test]
-    fn menu_items_advertise_select_and_activate() {
-        let app = App::new();
+    fn menu_items_publish_actions_and_practice_details() {
+        let mut app = App::new_with_language(
+            65,
+            ErrorMode::ForgiveMistakes,
+            None,
+            crate::engine::Language::Turkish,
+        );
+        app.lesson_type = LessonType::Numbers;
         let nodes = build_nodes(&app);
+        let start = find(&nodes, "menu-start-practice").unwrap();
+        assert_eq!(
+            start.description.as_deref(),
+            Some("Numbers · Türkçe · Target 65 wpm")
+        );
         for (i, &item) in MENU_ITEMS.iter().enumerate() {
             let node = find(&nodes, &menu_item_id(i)).expect("menu item node");
             assert_eq!(node.label.as_deref(), Some(item));
