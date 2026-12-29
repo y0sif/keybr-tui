@@ -8,11 +8,11 @@
 //! Layout (each row, label-aligned):
 //!
 //! ```text
-//! Metrics:    94 wpm ↑+24  ·  99% acc ↑+3  ·  9,328 ↑+612
-//! All keys:    A  B  C  D  E  F  G  H  I  J  K  L  M ... X  Y  Z
-//! Current:     Q    last 71 wpm 89%  ·  top 76 wpm 95%
-//! Daily goal: ▓▓▓▓▓░░░░░  53% / 30 min
-//! + 'b' unlocked!                       (only shown right after an unlock)
+//! Metrics     94 wpm ↑+24  ·  99% acc ↑+3  ·  9,328 ↑+612
+//! All keys     A  B  C  D  E  F  G  H  I  J  K  L  M ... X  Y  Z
+//! Current      Q    last 71 wpm 89%  ·  top 76 wpm 95%
+//! Daily goal  ▓▓▓▓▓░░░░░  53% / 30 min
+//!             + 'b' unlocked!
 //! ```
 //!
 //! The heatmap is one colored tile per key the lesson type practices
@@ -21,20 +21,19 @@
 //! same label:
 //!
 //! ```text
-//! All keys:    A  B  C  D  E  F  G  H  I  J  K  L  M
+//! All keys     A  B  C  D  E  F  G  H  I  J  K  L  M
 //!              N  O  P  Q  R  S  T  U  V  W  X  Y  Z
 //! ```
 //!
 //! The Metrics row and its deltas read the current lesson type's lessons
-//! only (`App::last_lesson_of_type`, `App::history_of_type`); when there's
-//! not enough history of that type yet the delta column is suppressed. The
-//! daily goal counts practice time of every type.
+//! only (`App::last_lesson_of_type`, `App::history_of_type`). Deltas need
+//! both a previous result and room for all three. The daily goal counts
+//! practice time of every type.
 
 use ratatui::{
-    layout::{Alignment, Constraint, Direction, Layout, Rect},
+    layout::{Constraint, Direction, Layout, Rect},
     style::{Modifier, Style},
     text::{Line, Span},
-    widgets::Paragraph,
     Frame,
 };
 
@@ -44,32 +43,40 @@ use crate::components::key_bar;
 use crate::engine::filter::FocusRule;
 use crate::engine::LessonType;
 
-/// Width reserved for row labels (e.g. "Metrics:    "). Keeps section
+/// Width reserved for row labels (e.g. "Metrics     "). Keeps section
 /// values left-aligned in a consistent column across all four rows.
 const LABEL_WIDTH: usize = 12;
 
-/// Width of the daily-goal bar in cells.
-const GOAL_BAR_CELLS: u32 = 10;
+/// Maximum width of the daily-goal bar in cells.
+const GOAL_BAR_CELLS: usize = 10;
 
-/// Total width of the dashboard's content band: 12 cols for the label
-/// plus one three-cell heatmap tile per letter (78 cols for English's 26,
-/// 87 for Turkish's 29, 90 for German's 30). All four rows align to this
-/// band so the labels sit in the same column on every line. It stays the
-/// language's width in a Numbers lesson, so switching the lesson type
-/// leaves the label column in place, and the Metrics row keeps room the
-/// ten digits' band would not give it.
-fn dashboard_width(app: &App) -> u16 {
-    LABEL_WIDTH as u16 + app.language.letters().len() as u16 * key_bar::TILE_WIDTH
+/// Center the whole practice screen on the language's heatmap, even for
+/// Numbers. Add side margins only when they cost no extra heatmap rows.
+pub fn band(app: &App, area: Rect) -> Rect {
+    let count = app.language.letters().len();
+    let full = LABEL_WIDTH as u16 + count as u16 * key_bar::TILE_WIDTH;
+    let mut width = area.width.min(full);
+    if area.width >= 60 && area.width < full {
+        let tiles = area.width - LABEL_WIDTH as u16;
+        if key_bar::rows_for(count, tiles - 4) == key_bar::rows_for(count, tiles) {
+            width -= 4;
+        }
+    }
+    Rect::new(
+        area.x + (area.width - width) / 2,
+        area.y,
+        width,
+        area.height,
+    )
 }
 
 /// Rows the heatmap takes in a dashboard `width` cells wide: what
 /// `key_bar::rows_for` gives for the cells the tiles actually get, the
 /// band (clamped to the terminal) minus the label column.
 fn heatmap_rows(app: &App, width: u16) -> u16 {
-    let band = dashboard_width(app).min(width);
     key_bar::rows_for(
         app.practice_keys().len(),
-        band.saturating_sub(LABEL_WIDTH as u16),
+        width.saturating_sub(LABEL_WIDTH as u16),
     )
 }
 
@@ -103,34 +110,10 @@ pub fn render(app: &App, frame: &mut Frame, area: Rect) {
     render_callout_row(app, frame, rows[4]);
 }
 
-/// Build a styled label like "Metrics:    " left-padded to `LABEL_WIDTH`.
+/// Align values by padding labels to `LABEL_WIDTH`.
 fn label_span(app: &App, text: &str) -> Span<'static> {
     let label = format!("{:<width$}", text, width = LABEL_WIDTH);
     Span::styled(label, Style::default().fg(palette(app.theme).dim))
-}
-
-/// The dashboard's content sits in a fixed-width band centered in the
-/// frame. The band is sized to fit the widest row (the heatmap), so
-/// every other row's label lines up underneath the heatmap's label and
-/// nothing gets clipped on standard-width terminals.
-fn centered_inner(app: &App, area: Rect) -> Rect {
-    let inner_w = dashboard_width(app).min(area.width);
-    let left_margin = area.width.saturating_sub(inner_w) / 2;
-    Rect {
-        x: area.x + left_margin,
-        y: area.y,
-        width: inner_w,
-        height: area.height,
-    }
-}
-
-/// Render one row by combining the label and its content spans.
-fn render_row(app: &App, frame: &mut Frame, area: Rect, mut spans: Vec<Span<'static>>) {
-    let inner = centered_inner(app, area);
-    let mut all = Vec::with_capacity(spans.len() + 1);
-    all.append(&mut spans);
-    let para = Paragraph::new(Line::from(all)).alignment(Alignment::Left);
-    frame.render_widget(para, inner);
 }
 
 // ─── Row 1: Metrics ─────────────────────────────────────────────────────
@@ -139,9 +122,8 @@ fn render_metrics_row(app: &App, frame: &mut Frame, area: Rect) {
     let colors = palette(app.theme);
     let dim = Style::default().fg(colors.dim);
     let strong = Style::default().fg(colors.text);
-    let sep = Span::styled("  ·  ", dim);
 
-    let mut spans: Vec<Span<'static>> = vec![label_span(app, "Metrics:")];
+    let label = label_span(app, "Metrics");
 
     // The metrics row reflects the most recently *completed* lesson — never
     // in-progress values. Falling back to live `lesson_wpm()` / `lesson_accuracy()`
@@ -149,12 +131,10 @@ fn render_metrics_row(app: &App, frame: &mut Frame, area: Rect) {
     // read as buggy. Until at least one lesson of the current type is done,
     // show placeholders.
     let Some(last) = app.last_lesson_of_type() else {
-        spans.push(Span::styled("—  wpm", dim));
-        spans.push(sep.clone());
-        spans.push(Span::styled("—  acc", dim));
-        spans.push(sep);
-        spans.push(Span::styled("—", dim));
-        render_row(app, frame, area, spans);
+        frame.render_widget(
+            Line::from(vec![label, Span::styled("— wpm  ·  — acc  ·  —", dim)]),
+            area,
+        );
         return;
     };
 
@@ -162,25 +142,45 @@ fn render_metrics_row(app: &App, frame: &mut Frame, area: Rect) {
     let accuracy = last.accuracy;
     let score = lesson_score(wpm, accuracy);
 
-    spans.push(Span::styled(format!("{:>3.0} wpm", wpm), strong));
-    if let Some(d) = delta_span(&colors, wpm, app.prev_mean_wpm()) {
-        spans.push(Span::raw(" "));
-        spans.push(d);
+    let fields = [
+        (
+            format!("{wpm:.0} wpm"),
+            delta_span(&colors, wpm, app.prev_mean_wpm()),
+        ),
+        (
+            format!("{accuracy:.0}% acc"),
+            delta_span(&colors, accuracy, app.prev_mean_accuracy()),
+        ),
+        (
+            format_score(score),
+            delta_span(&colors, score, app.prev_mean_score()),
+        ),
+    ];
+    // A clipped suffix (e.g. the k in 10.0k) changes the value.
+    let mut line = Line::from(label);
+    let sep = if area.width < 64 { "  " } else { "  ·  " };
+    for (i, (value, delta)) in fields.iter().enumerate() {
+        if i > 0 {
+            line.spans.push(Span::styled(sep, dim));
+        }
+        line.spans.push(Span::styled(value.as_str(), strong));
+        if let Some(change) = delta {
+            line.spans.push(Span::raw(" "));
+            line.spans.push(change.clone());
+        }
     }
-    spans.push(sep.clone());
-    spans.push(Span::styled(format!("{:>3.0}% acc", accuracy), strong));
-    if let Some(d) = delta_span(&colors, accuracy, app.prev_mean_accuracy()) {
-        spans.push(Span::raw(" "));
-        spans.push(d);
+    if line.width() > usize::from(area.width) {
+        line.spans.truncate(1);
+        for (value, _) in &fields {
+            let field = Span::styled(value.as_str(), strong);
+            if line.width() + field.width() > usize::from(area.width) {
+                break;
+            }
+            line.spans.push(field);
+            line.spans.push(Span::raw(" "));
+        }
     }
-    spans.push(sep);
-    spans.push(Span::styled(format_score(score), strong));
-    if let Some(d) = delta_span(&colors, score, app.prev_mean_score()) {
-        spans.push(Span::raw(" "));
-        spans.push(d);
-    }
-
-    render_row(app, frame, area, spans);
+    frame.render_widget(line, area);
 }
 
 /// "12,345" — comma-grouped score for readability.
@@ -197,7 +197,7 @@ fn format_score(score: f64) -> String {
     out.chars().rev().collect()
 }
 
-/// Build the "↑+24" or "↓-3" delta span, or `None` when there's no
+/// Build the "↑+24" or "↓3" delta span, or `None` when there's no
 /// baseline yet (first lesson). The theme's success color for an improvement
 /// vs the rolling mean, its error color for a regression, and dim when the
 /// delta rounds to zero.
@@ -216,11 +216,11 @@ fn delta_span(palette: &Palette, current: f64, baseline: Option<f64>) -> Option<
     };
     let abs = rounded.abs();
     let text = if rounded == 0.0 {
-        format!("({} 0)", arrow)
+        format!("{arrow} 0")
     } else if abs >= 1000.0 {
-        format!("({}{:.1}k)", arrow, abs / 1000.0)
+        format!("{arrow}{:.1}k", abs / 1000.0)
     } else {
-        format!("({}{:.0})", arrow, abs)
+        format!("{arrow}{abs:.0}")
     };
     Some(Span::styled(text, Style::default().fg(color)))
 }
@@ -228,21 +228,12 @@ fn delta_span(palette: &Palette, current: f64, baseline: Option<f64>) -> Option<
 // ─── Row 2: All keys ────────────────────────────────────────────────────
 
 fn render_keys_row(app: &App, frame: &mut Frame, area: Rect) {
-    // The label sits in the centered "label column"; the heatmap tile
-    // row gets the rest of the centered band. Split the inner area so
-    // the label and the tiles share the same horizontal rhythm as the
-    // other rows.
-    let inner = centered_inner(app, area);
     let cols = Layout::default()
         .direction(Direction::Horizontal)
         .constraints([Constraint::Length(LABEL_WIDTH as u16), Constraint::Min(0)])
-        .split(inner);
+        .split(area);
 
-    let label = Paragraph::new(Line::from(label_span(app, "All keys:"))).alignment(Alignment::Left);
-    frame.render_widget(label, cols[0]);
-
-    // Delegate to key_bar — it already knows how to lay out the tiles and
-    // handle the focused key, so we just hand it the right sub-rect.
+    frame.render_widget(label_span(app, "All keys"), cols[0]);
     key_bar::render(app, frame, cols[1]);
 }
 
@@ -254,7 +245,7 @@ fn render_current_key_row(app: &App, frame: &mut Frame, area: Rect) {
     let strong = Style::default().fg(colors.text);
     let sep = Span::styled("  ·  ", dim);
 
-    let mut spans: Vec<Span<'static>> = vec![label_span(app, "Current:")];
+    let mut spans = vec![label_span(app, "Current")];
 
     let Some(rule) = app.effective_focus() else {
         let text = match app.lesson_type {
@@ -268,7 +259,7 @@ fn render_current_key_row(app: &App, frame: &mut Frame, area: Rect) {
             LessonType::Numbers => "All keys are unlocked.",
         };
         spans.push(Span::styled(text, dim));
-        render_row(app, frame, area, spans);
+        frame.render_widget(Line::from(spans), area);
         return;
     };
 
@@ -278,7 +269,7 @@ fn render_current_key_row(app: &App, frame: &mut Frame, area: Rect) {
         // drill rather than invent numbers for it or borrow one letter's.
         spans.push(Span::styled(rule.label_in(app.language), strong));
         spans.push(Span::styled("  combination drill", dim));
-        render_row(app, frame, area, spans);
+        frame.render_widget(Line::from(spans), area);
         return;
     };
 
@@ -300,6 +291,7 @@ fn render_current_key_row(app: &App, frame: &mut Frame, area: Rect) {
         true,
         is_pinned,
     ));
+    let key_end = spans.len();
     spans.push(Span::raw("   "));
 
     // "Last" pair: current smoothed wpm + current confidence as % of target.
@@ -332,7 +324,18 @@ fn render_current_key_row(app: &App, frame: &mut Frame, area: Rect) {
         None => spans.push(Span::styled("—", dim)),
     }
 
-    render_row(app, frame, area, spans);
+    let mut line = Line::from(spans);
+    if line.width() > usize::from(area.width) {
+        line.spans.truncate(key_end);
+        let speed = |value: Option<f64>| value.map_or_else(|| "—".into(), |v| format!("{v:.0}"));
+        let last = speed(stats.and_then(|s| s.wpm()));
+        let best = speed(stats.and_then(|s| s.best_wpm()));
+        let summary = Span::styled(format!(" last {last} top {best} wpm"), strong);
+        if line.width() + summary.width() <= usize::from(area.width) {
+            line.spans.push(summary);
+        }
+    }
+    frame.render_widget(line, area);
 }
 
 // ─── Row 4: Daily goal ──────────────────────────────────────────────────
@@ -344,8 +347,8 @@ fn render_daily_goal_row(app: &App, frame: &mut Frame, area: Rect) {
     if app.daily_goal_minutes == 0 {
         // User turned the goal off — show that state explicitly so the
         // row doesn't look like a layout glitch.
-        let spans = vec![label_span(app, "Daily goal:"), Span::styled("off", dim)];
-        render_row(app, frame, area, spans);
+        let spans = vec![label_span(app, "Daily goal"), Span::styled("off", dim)];
+        frame.render_widget(Line::from(spans), area);
         return;
     }
 
@@ -357,29 +360,30 @@ fn render_daily_goal_row(app: &App, frame: &mut Frame, area: Rect) {
     } else {
         (practiced_secs as f64 / goal_secs as f64).clamp(0.0, 1.0)
     };
-    let filled_cells = (pct * GOAL_BAR_CELLS as f64).round() as u32;
-    let filled_cells = filled_cells.min(GOAL_BAR_CELLS);
+    let pct_text = format!("  {:>3.0}% / {} min", pct * 100.0, goal_min);
+    let cells = usize::from(area.width)
+        .saturating_sub(LABEL_WIDTH + pct_text.len())
+        .min(GOAL_BAR_CELLS);
+    let filled_cells = (pct * cells as f64).round() as usize;
 
     // Use the theme's success color once we've met the goal, otherwise
     // its normal text color so the bar reads as "in progress".
-    let filled_color = if filled_cells >= GOAL_BAR_CELLS {
+    let filled_color = if filled_cells >= cells {
         colors.success
     } else {
         colors.text
     };
 
-    let filled_str: String = "▓".repeat(filled_cells as usize);
-    let empty_str: String = "░".repeat((GOAL_BAR_CELLS - filled_cells) as usize);
-
-    let pct_text = format!("  {:>3.0}% / {} min", pct * 100.0, goal_min);
+    let filled_str: String = "▓".repeat(filled_cells);
+    let empty_str: String = "░".repeat(cells - filled_cells);
 
     let spans = vec![
-        label_span(app, "Daily goal:"),
+        label_span(app, "Daily goal"),
         Span::styled(filled_str, Style::default().fg(filled_color)),
         Span::styled(empty_str, dim),
         Span::styled(pct_text, dim),
     ];
-    render_row(app, frame, area, spans);
+    frame.render_widget(Line::from(spans), area);
 }
 
 // ─── Row 5: unlock callout (ephemeral) ─────────────────────────────────
@@ -400,7 +404,7 @@ fn render_callout_row(app: &App, frame: &mut Frame, area: Rect) {
                 .add_modifier(Modifier::BOLD),
         ),
     ];
-    render_row(app, frame, area, spans);
+    frame.render_widget(Line::from(spans), area);
 }
 
 #[cfg(test)]

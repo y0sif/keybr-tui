@@ -1,8 +1,8 @@
 use ratatui::{
-    layout::{Alignment, Constraint, Direction, Layout, Rect},
-    style::Style,
+    layout::Rect,
+    style::{Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, Paragraph},
+    widgets::Block,
     Frame,
 };
 
@@ -19,61 +19,95 @@ pub fn view(app: &App, frame: &mut Frame) {
     );
     match app.screen {
         AppScreen::Menu => menu::render(app, frame, area),
-        AppScreen::Typing => render_typing_screen(app, frame),
+        AppScreen::Typing => render_typing_screen(app, frame, area),
         AppScreen::Progress => progress::render(app, frame, area),
         AppScreen::Settings => settings::render(app, frame, area),
     }
 }
 
-fn render_typing_screen(app: &App, frame: &mut Frame) {
-    let area = frame.area();
+fn render_typing_screen(app: &App, frame: &mut Frame, area: Rect) {
+    if area.is_empty() {
+        return;
+    }
+    let band = dashboard::band(app, area);
+    let mut prompt = band;
 
-    // Top-to-bottom layout:
-    //   Row A: dashboard (Metrics / All keys / Current / Daily / callout):
-    //          5 rows, more when the heatmap wraps on a narrow terminal
-    //   Row B: blank spacer so the dashboard doesn't crowd the typing area
-    //   Row C: typing area, vertically centered inside the remaining space
-    //   Row D: 1-row footer with key hints
-    let chunks = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([
-            Constraint::Length(dashboard::height(app, area.width)), // Row A: dashboard
-            Constraint::Length(1),                                  // Row B: spacer
-            Constraint::Min(0),    // Row C: typing area (centered internally)
-            Constraint::Length(1), // Row D: footer
-        ])
-        .split(area);
-
-    dashboard::render(app, frame, chunks[0]);
-    typing_area::render(app, frame, chunks[2]);
-    render_footer(app, frame, chunks[3]);
+    // Keep the last row for typing on the smallest screens. The dashboard
+    // only appears if it fits whole and leaves at least two prompt lines.
+    if band.height >= 2 && band.width >= 7 {
+        render_footer(
+            app,
+            frame,
+            Rect::new(band.x, band.bottom() - 1, band.width, 1),
+        );
+        prompt.height -= 1;
+    }
+    if prompt.height >= 2 && band.width >= 7 {
+        render_header(app, frame, Rect::new(band.x, band.y, band.width, 1));
+        prompt.y += 1;
+        prompt.height -= 1;
+    }
+    let rows = dashboard::height(app, band.width);
+    if band.width >= 36 && prompt.height >= rows + 2 {
+        dashboard::render(app, frame, Rect::new(band.x, prompt.y, band.width, rows));
+        prompt.y += rows;
+        prompt.height -= rows;
+    }
+    typing_area::render(app, frame, prompt);
 }
 
-/// Row D — single-line footer with key hints, centered.
-///
-/// The mode segment makes the current error mode visible at a glance and
-/// shows what \[Tab\] will switch to next, so users always know which mode
-/// they're in without trial-and-error. Lesson count moved here from the
-/// dashboard so the dashboard rows stay focused on per-lesson stats.
+fn render_header(app: &App, frame: &mut Frame, area: Rect) {
+    let colors = theme::palette(app.theme);
+    let lesson = app.lesson_type.label();
+    let title = format!("{lesson} · {}", app.language.display_name());
+    let bold = Style::default()
+        .fg(colors.text)
+        .add_modifier(Modifier::BOLD);
+    let mut heading = Span::styled(title, bold);
+    if heading.width() > usize::from(area.width) {
+        heading = Span::styled(lesson, bold);
+    }
+    let number = Span::styled(
+        format!("Lesson {}", app.lesson_count.saturating_add(1)),
+        Style::default().fg(colors.dim),
+    );
+    if heading.width() + number.width() < usize::from(area.width) {
+        let width = number.width() as u16;
+        frame.render_widget(
+            number,
+            Rect::new(area.x + area.width - width, area.y, width, 1),
+        );
+    }
+    frame.render_widget(heading, area);
+}
+
 fn render_footer(app: &App, frame: &mut Frame, area: Rect) {
     let colors = theme::palette(app.theme);
     let dim = Style::default().fg(colors.dim);
     let active = Style::default().fg(colors.text);
 
-    let (current_label, next_label) = match app.error_mode {
+    let (current, next) = match app.error_mode {
         ErrorMode::ForgiveMistakes => ("Forgive", "Stop"),
         ErrorMode::StopOnError => ("Stop", "Forgive"),
     };
 
-    let spans = vec![
-        Span::styled(format!("Lesson {}  ·  ", app.lesson_count + 1), dim),
-        Span::styled("[Esc] menu  ·  Mode: ", dim),
-        Span::styled(current_label, active),
-        Span::styled(format!("  [Tab → {}]  ·  [Ctrl+C] quit", next_label), dim),
-    ];
-
-    let para = Paragraph::new(Line::from(spans)).alignment(Alignment::Center);
-    frame.render_widget(para, area);
+    let (before, after) = match area.width {
+        53.. => (
+            "Esc Menu    Mode ",
+            format!("    Tab → {next}    Ctrl+C Quit"),
+        ),
+        44.. => ("Esc Menu Mode ", format!(" Tab → {next} Ctrl+C Quit")),
+        37.. => ("Esc Menu ", format!(" Tab→{next} Ctrl+C Quit")),
+        22.. => ("Esc ", " Tab Ctrl+C".into()),
+        11.. => ("", " Tab".into()),
+        _ => ("", String::new()),
+    };
+    let line = Line::from(vec![
+        Span::styled(before, dim),
+        Span::styled(current, active),
+        Span::styled(after, dim),
+    ]);
+    frame.render_widget(line, area);
 }
 
 #[cfg(test)]
@@ -157,30 +191,160 @@ mod tests {
         for &language in Language::ALL {
             let app = typing_app(language);
             let buffer = draw(&app, 80);
-            let heatmap_rows = dashboard::height(&app, 80) - 4;
-            assert_eq!(heatmap_rows, 2, "{language:?}");
-
-            let shown: String = (1..1 + heatmap_rows)
-                .map(|y| tile_letters(&buffer, y))
-                .collect();
+            let shown: String = (2..=3).map(|y| tile_letters(&buffer, y)).collect();
             assert_eq!(shown, all_tiles(language), "{language:?}");
 
             // Wrapped rows share one left edge, so tile columns line up.
             let first_tile_x = |y: u16| (0..80).find(|&x| buffer[(x, y)].bg != Color::Reset);
-            assert_eq!(first_tile_x(1), first_tile_x(2), "{language:?}");
-
-            // The band fills the 80 columns, so every label starts at x 0.
-            assert!(row_text(&buffer, 0).starts_with("Metrics:"));
-            assert!(row_text(&buffer, 1).starts_with("All keys:"));
-            assert!(row_text(&buffer, 3).starts_with("Current:"), "{language:?}");
-            assert!(
-                row_text(&buffer, 4).starts_with("Daily goal:"),
-                "{language:?}"
-            );
-            // Callout (blank on a fresh app) and spacer stay clear.
-            assert_eq!(row_text(&buffer, 5).trim(), "", "{language:?}");
+            assert_eq!(first_tile_x(2), first_tile_x(3), "{language:?}");
+            for (row, label) in [
+                (0, "Guided"),
+                (1, "Metrics"),
+                (2, "All keys"),
+                (4, "Current"),
+                (5, "Daily goal"),
+                (29, "Esc Menu"),
+            ] {
+                assert_eq!(
+                    row_text(&buffer, row).find(label),
+                    Some(2),
+                    "{language:?} {label}"
+                );
+            }
             assert_eq!(row_text(&buffer, 6).trim(), "", "{language:?}");
-            assert!(row_text(&buffer, 29).contains("Lesson 1"));
+        }
+    }
+
+    #[test]
+    fn menu_keeps_lesson_details_controls_and_selection_visible() {
+        for (language, lesson, wpm, summary) in [
+            (
+                Language::English,
+                LessonType::Guided,
+                35,
+                "Guided · English · Target 35 wpm",
+            ),
+            (
+                Language::German,
+                LessonType::Numbers,
+                52,
+                "Numbers · Deutsch · Target 52 wpm",
+            ),
+        ] {
+            let mut app = App::new_with_language(wpm, ErrorMode::ForgiveMistakes, None, language);
+            app.lesson_type = lesson;
+            for (width, height) in [(60, 14), (40, 10)] {
+                let buffer = draw_at(&app, width, height);
+                for label in [
+                    "> Start Practice",
+                    summary,
+                    "↑↓ Move    Enter Select    q Quit",
+                ] {
+                    assert!(
+                        (0..height).any(|y| row_text(&buffer, y).trim() == label),
+                        "{summary} {width}x{height}: missing {label}"
+                    );
+                }
+            }
+        }
+        let mut app = App::new();
+        app.menu_selection = crate::screens::menu::MENU_ITEMS.len() - 1;
+        for height in [1, 2] {
+            let buffer = draw_at(&app, 20, height);
+            assert_eq!(
+                row_text(&buffer, height - 1).trim(),
+                "> Quit",
+                "{height} rows"
+            );
+        }
+    }
+
+    #[test]
+    fn practice_keeps_the_active_key_visible_across_resize_and_backspace() {
+        for (lesson, group, next, history, metrics) in [
+            (
+                LessonType::Guided,
+                "real area ",
+                'n',
+                [(30.0, 100.0), (40.0, 95.0)],
+                "40 wpm ↑+10  95% acc ↓5  3,610 ↑+610",
+            ),
+            (
+                LessonType::Numbers,
+                "1234 5678 ",
+                '9',
+                [(0.0, 0.0), (100.0, 100.0)],
+                "100 wpm 100% acc 10,000",
+            ),
+        ] {
+            let mut app = typing_app(Language::English);
+            app.lesson_type = lesson;
+            app.lesson_history = history
+                .map(|(wpm, accuracy)| LessonResult {
+                    wpm,
+                    accuracy,
+                    text_type: lesson.text_type(),
+                    newly_unlocked: None,
+                })
+                .into();
+            app.generated_text = group.repeat(40);
+            app.cursor_pos = app.generated_text.chars().count();
+            app.generated_text.push(next);
+            app.scheduler.focused_key = Some('e');
+            let stats = app.per_key_stats.entry('e').or_default();
+            stats.add_smoothed_sample(100.0);
+            stats.add_smoothed_sample(300.0);
+            app.today_seconds_practiced = 15 * 60;
+            for (width, height, backspace) in [
+                (60, 14, false),
+                (40, 10, false),
+                (36, 14, false),
+                (10, 1, false),
+                (10, 1, true),
+                (60, 14, true),
+            ] {
+                let case = format!("{lesson:?} {width}x{height} backspace={backspace}");
+                update(&mut app, AppEvent::Resize(height));
+                if backspace {
+                    update(
+                        &mut app,
+                        AppEvent::Key(KeyEvent::new(KeyCode::Backspace, KeyModifiers::NONE)),
+                    );
+                }
+                let buffer = draw_at(&app, width, height);
+                let cursor = buffer
+                    .content
+                    .iter()
+                    .find(|c| c.modifier.contains(Modifier::REVERSED));
+                let target = app.generated_text.chars().nth(app.cursor_pos);
+                assert_eq!(
+                    cursor.and_then(|c| c.symbol().chars().next()),
+                    target,
+                    "{case}"
+                );
+                if width == 60 || (width == 40 && lesson == LessonType::Numbers) {
+                    assert!(row_text(&buffer, 1).trim_end().ends_with(metrics), "{case}");
+                }
+                if width == 36 && lesson == LessonType::Guided {
+                    let current = row_text(&buffer, 6);
+                    let goal = row_text(&buffer, 7);
+                    assert!(current.ends_with("E  last 100 top 120 wpm"), "{case}");
+                    assert!(goal.ends_with("▓▓▓▓▓░░░░   50% / 30 min"), "{case}");
+                }
+                if width == 60 {
+                    let header = row_text(&buffer, 0);
+                    assert!(
+                        header.starts_with(&format!("  {} · English", lesson.label())),
+                        "{case}"
+                    );
+                    assert!(header.ends_with("Lesson 1  "), "{case}");
+                    assert_eq!(
+                        row_text(&buffer, height - 1).trim(),
+                        "Esc Menu    Mode Forgive    Tab → Stop    Ctrl+C Quit",
+                        "{case}"
+                    );
+                }
+            }
         }
     }
 
@@ -376,17 +540,17 @@ mod tests {
                 };
                 let x = left + 12 + index as u16 * 3 + 1;
                 assert_eq!(
-                    buffer[(x, 1)].symbol(),
+                    buffer[(x, 2)].symbol(),
                     Language::English.upper(key),
                     "{selected:?} {key:?}: tile position"
                 );
                 assert_eq!(
-                    buffer[(x, 1)].bg,
+                    buffer[(x, 2)].bg,
                     expected,
                     "{selected:?} {key:?}: rendered heatmap background"
                 );
                 assert_eq!(
-                    buffer[(x, 1)].fg,
+                    buffer[(x, 2)].fg,
                     colors.heatmap_text,
                     "{selected:?} {key:?}: rendered heatmap foreground"
                 );
@@ -465,9 +629,7 @@ mod tests {
         }
     }
 
-    /// Wide enough for the single row, the dashboard keeps its five rows
-    /// and the heatmap sits centered on row 1, as it always has. Each
-    /// lesson type shows its own keys and its own lessons: after a Guided
+    /// Each lesson type shows its own keys and its own lessons: after a Guided
     /// lesson that unlocked a letter, Numbers shows the ten digits, all
     /// unlocked and none focused, keybr.com's line for no focused key, no
     /// lesson of its own yet and no unlock.
@@ -495,7 +657,7 @@ mod tests {
                     &DIGITS[..],
                     0,
                     0,
-                    "—  wpm",
+                    "— wpm",
                     "All keys are unlocked.",
                     "",
                 ),
@@ -518,26 +680,26 @@ mod tests {
                 let left = (width - band) / 2;
                 // Everything left of the band is blank, so byte offset = column.
                 let row = |y: u16| row_text(&buffer, y)[left as usize..].to_string();
-                assert!(row(0).starts_with("Metrics:"), "{case}");
-                assert!(row(0).contains(metrics), "{case}: {}", row(0));
-                assert!(row(1).starts_with("All keys:"), "{case}");
+                assert!(row(1).starts_with("Metrics"), "{case}");
+                assert!(row(1).contains(metrics), "{case}: {}", row(1));
+                assert!(row(2).starts_with("All keys"), "{case}");
                 // Trimmed, a tile is its label: one letter centered, or the
                 // two of Armenian `ԵՎ`. Its middle cell carries its style.
                 let mut tiles = (0, 0);
                 for (i, &c) in keys.iter().enumerate() {
                     let x = left + 12 + 3 * i as u16;
-                    let tile: String = (x..x + 3).map(|x| buffer[(x, 1)].symbol()).collect();
+                    let tile: String = (x..x + 3).map(|x| buffer[(x, 2)].symbol()).collect();
                     assert_eq!(tile.trim(), language.upper(c), "{case}");
-                    let middle = &buffer[(x + 1, 1)];
+                    let middle = &buffer[(x + 1, 2)];
                     tiles.0 += usize::from(middle.bg == Color::DarkGray);
                     tiles.1 += usize::from(middle.modifier.contains(Modifier::BOLD));
                 }
                 assert_eq!(tiles, (locked, focused), "{case}: (locked, focused)");
                 let shown: String = keys.iter().map(|&c| language.upper(c)).collect();
-                assert_eq!(tile_letters(&buffer, 1), shown, "{case}");
-                assert!(row(2).starts_with("Current:"), "{case}");
-                assert!(row(2).contains(current), "{case}: {}", row(2));
-                assert_eq!(row(4).trim(), callout, "{case}");
+                assert_eq!(tile_letters(&buffer, 2), shown, "{case}");
+                assert!(row(3).starts_with("Current"), "{case}");
+                assert!(row(3).contains(current), "{case}: {}", row(3));
+                assert_eq!(row(5).trim(), callout, "{case}");
             }
         }
     }

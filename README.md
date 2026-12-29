@@ -72,7 +72,7 @@ keybr-tui runs keybr.com's adaptive lessons and progress tracking in your termin
 
 ## Usage
 
-Run `keybr-tui` to start practicing; every flag below is optional.
+Run `keybr-tui` and choose **Start Practice**. The menu shows your lesson type, language and target speed. All flags are optional.
 
 ```bash
 keybr-tui [OPTIONS]
@@ -98,7 +98,7 @@ keybr-tui [OPTIONS]
 | Progress | `Up`/`Down`, `PageUp`/`PageDown` and `Home`/`End` scroll; `Esc` returns to the menu |
 | Settings | `Up`/`Down` pick a row, `Left`/`Right` change it; `Esc` returns to the menu |
 
-`Ctrl+C` quits from any screen. A finished lesson rolls straight into the next one.
+`Ctrl+C` quits from any screen. Long lessons scroll with the cursor, even when you resize the terminal. A finished lesson rolls straight into the next one.
 
 ## Bring your keybr.com history
 
