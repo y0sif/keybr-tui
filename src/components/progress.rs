@@ -6,6 +6,7 @@ use ratatui::{
     Frame,
 };
 
+use super::theme::{palette, Palette};
 use crate::app::App;
 use crate::engine::LessonType;
 use crate::metrics::KeyStats;
@@ -55,12 +56,12 @@ impl Tier {
         }
     }
 
-    fn color(&self) -> Color {
+    fn color(&self, palette: &Palette) -> Color {
         match self {
-            Tier::Locked => Color::DarkGray,
-            Tier::Early => Color::White,
-            Tier::Progressing => Color::Yellow,
-            Tier::Learned => Color::Green,
+            Tier::Locked => palette.dim,
+            Tier::Early => palette.text,
+            Tier::Progressing => palette.warning,
+            Tier::Learned => palette.success,
         }
     }
 }
@@ -90,13 +91,14 @@ fn format_wpm(value: Option<f64>) -> String {
 }
 
 pub fn render(app: &App, frame: &mut Frame, area: Rect) {
+    let colors = palette(app.theme);
     let v_chunks = screen_layout(area);
 
     // Title
     let title = Paragraph::new(Line::from(Span::styled(
         "Key Progress",
         Style::default()
-            .fg(Color::White)
+            .fg(colors.text)
             .add_modifier(Modifier::BOLD),
     )))
     .alignment(Alignment::Center);
@@ -126,7 +128,7 @@ pub fn render(app: &App, frame: &mut Frame, area: Rect) {
     lines.push(Line::from(Span::styled(
         header,
         Style::default()
-            .fg(Color::White)
+            .fg(colors.text)
             .add_modifier(Modifier::BOLD),
     )));
 
@@ -147,7 +149,7 @@ pub fn render(app: &App, frame: &mut Frame, area: Rect) {
     );
     lines.push(Line::from(Span::styled(
         rule,
-        Style::default().fg(Color::DarkGray),
+        Style::default().fg(colors.dim),
     )));
 
     // A combination drill marks every letter it involves, so the "< Focus"
@@ -204,7 +206,7 @@ pub fn render(app: &App, frame: &mut Frame, area: Rect) {
             sw = W_STATUS,
         );
 
-        let mut style = Style::default().fg(tier.color());
+        let mut style = Style::default().fg(tier.color(&colors));
         if is_focused {
             style = style.add_modifier(Modifier::BOLD);
         }
@@ -225,7 +227,7 @@ pub fn render(app: &App, frame: &mut Frame, area: Rect) {
         }
         lines.push(Line::from(Span::styled(
             format!("  {}", more.join("    ")),
-            Style::default().fg(Color::DarkGray),
+            Style::default().fg(colors.dim),
         )));
     }
 
@@ -245,7 +247,7 @@ pub fn render(app: &App, frame: &mut Frame, area: Rect) {
     );
     let footer = Paragraph::new(Line::from(Span::styled(
         footer_text,
-        Style::default().fg(Color::DarkGray),
+        Style::default().fg(colors.dim),
     )))
     .alignment(Alignment::Center);
     frame.render_widget(footer, v_chunks[2]);

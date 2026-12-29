@@ -10,10 +10,10 @@ pub mod menu {
 
 /// The settings screen.
 pub mod settings {
-    use crate::engine::LessonType;
+    use crate::engine::{Language, LessonType};
 
     /// Settings items the user can navigate between.
-    pub const SETTINGS_COUNT: usize = 11;
+    pub const SETTINGS_COUNT: usize = 12;
 
     /// Index of the Censor row, which toggles the phonetic model's
     /// offensive-word filter.
@@ -22,20 +22,28 @@ pub mod settings {
     /// Index of the Lesson row, which picks the lesson type.
     pub const LESSON_ROW: usize = 9;
 
+    /// Index of the Theme row, which restyles every screen immediately.
+    pub const THEME_ROW: usize = 10;
+
     /// Index of the Language row. Last on purpose: `settings_selection`
     /// starts at 0 at launch, so the first visit to Settings never opens on
     /// the Language row. Later visits return to the row last selected.
-    pub const LANGUAGE_ROW: usize = 10;
+    pub const LANGUAGE_ROW: usize = 11;
 
-    /// True when settings row `row` shapes `lesson`'s text. Every row does
-    /// in Guided. A Numbers lesson is digits only, so Fragment Length (2),
-    /// Alphabet size (3), the focus letter and pattern (4, 5), Capitals
-    /// (6), Punctuation (7) and Censor (8) do not apply to it. Such a row
-    /// stays editable; the view dims it.
-    pub fn row_applies(row: usize, lesson: LessonType) -> bool {
+    /// A dimmed row stays editable. Both views explain why its value
+    /// doesn't affect the current lesson.
+    pub fn unused_row_note(
+        row: usize,
+        lesson: LessonType,
+        language: Language,
+    ) -> Option<&'static str> {
         match lesson {
-            LessonType::Guided => true,
-            LessonType::Numbers => !(2..=8).contains(&row),
+            LessonType::Guided => (row == CENSOR_ROW && language.blacklist().is_empty())
+                .then_some("No list for this language"),
+            // Numbers ignores Fragment Length through Censor.
+            LessonType::Numbers => (2..=CENSOR_ROW)
+                .contains(&row)
+                .then_some("Not used by Numbers lessons"),
         }
     }
 }

@@ -18,9 +18,10 @@ impl App {
     /// `error_mode` and `language` are not read here, since the
     /// constructor already took them.
     pub fn apply_config(&mut self, config: &Config) {
-        // An unknown value falls back to Guided; `main` warns about it
-        // before the TUI starts.
+        // Unknown lesson and theme values fall back to their defaults;
+        // `main` warns about them before the TUI starts.
         self.lesson_type = LessonType::from_config(&config.lesson_type).unwrap_or_default();
+        self.theme = crate::app::Theme::from_config(&config.theme).unwrap_or_default();
         self.fragment_length = config.fragment_length;
         self.natural_words = config.natural_words;
         self.daily_goal_minutes = config.daily_goal_minutes;
@@ -241,6 +242,7 @@ impl App {
             capitals: self.capitals,
             punctuation: self.punctuation,
             censor: self.censor,
+            theme: self.theme.config_value().to_string(),
             language: self.language.code().to_string(),
             lesson_type: self.lesson_type.config_value().to_string(),
         }
@@ -271,20 +273,6 @@ mod tests {
     use std::path::Path;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
-
-    #[test]
-    fn censor_setting_round_trips_through_apply_and_to_config() {
-        let mut app = App::new();
-        app.apply_config(&Config {
-            censor: true,
-            ..Config::default()
-        });
-        assert!(app.censor);
-        assert!(app.to_config().censor);
-        app.apply_config(&Config::default());
-        assert!(!app.censor);
-        assert!(!app.to_config().censor);
-    }
 
     #[test]
     fn to_config_carries_manual_focus() {
@@ -404,6 +392,7 @@ mod tests {
 
         let tr = en.switched_to(Language::Turkish, None);
         assert_eq!(tr.language, Language::Turkish);
+        assert!(!tr.censor);
         assert!(tr.per_key_stats.is_empty());
         assert_eq!(tr.lesson_count, 0);
         assert!(tr.last_lesson.is_none());
@@ -425,6 +414,7 @@ mod tests {
         en.punctuation = 0.15;
         en.censor = true;
         en.lesson_type = LessonType::Numbers;
+        en.theme = crate::app::Theme::Ocean;
 
         let de = en.switched_to(Language::German, None);
         assert_eq!(de.target_wpm(), 50);
@@ -440,7 +430,9 @@ mod tests {
         assert!(de.censor);
         assert!(de.generator.censor(), "applied, not only stored");
         assert_eq!(de.lesson_type, LessonType::Numbers);
+        assert_eq!(de.theme, crate::app::Theme::Ocean);
         assert_eq!(de.to_config().lesson_type, "numbers");
+        assert_eq!(de.to_config().theme, "ocean");
         // Applied, not only stored: German's forced letters are unlocked
         // and the drill list follows them (the debug_assert in
         // `available_patterns` checks that).

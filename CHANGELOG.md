@@ -9,11 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- A "Censor" setting, off by default: with it on, phonetic pseudo-words on
-  keybr.com's offensive-word list never appear in lessons, as on keybr.com
-  itself. The Settings screen gets a row and `config.toml` a `censor` key;
-  the lists ship for the ten languages keybr.com publishes them for, and
-  real dictionary words are never filtered.
+- An optional [Censor setting](docs/configuration.md#settings-screen) filters
+  generated words using keybr.com's offensive-word lists for ten languages.
+- Four named-ANSI color themes: Default, Midnight, Ocean and Forest. The
+  Settings Theme row restyles every screen immediately and shows a live
+  palette preview, including the heatmap gradient. The choice is saved as
+  `theme` in `config.toml`.
+
+### Fixed
+
+- Guided lessons use the language's phonetic model to pick word beginnings
+  containing the focus letter. When every start stalls and no words are
+  available, lessons can use three-letter endings from the same model.
 
 ## [0.4.0] - 2026-12-19
 

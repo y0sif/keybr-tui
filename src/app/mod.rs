@@ -35,6 +35,52 @@ pub enum AppScreen {
     Settings,
 }
 
+/// The color palette used by every view. The palette itself lives in
+/// `components::theme`, keeping ANSI colors out of the model.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum Theme {
+    /// The original terminal-default colors.
+    #[default]
+    Default,
+    Midnight,
+    Ocean,
+    Forest,
+}
+
+impl Theme {
+    /// Every theme, in the order the Settings row steps through.
+    pub const ALL: &'static [Theme] =
+        &[Theme::Default, Theme::Midnight, Theme::Ocean, Theme::Forest];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Theme::Default => "Default",
+            Theme::Midnight => "Midnight",
+            Theme::Ocean => "Ocean",
+            Theme::Forest => "Forest",
+        }
+    }
+
+    pub fn config_value(self) -> &'static str {
+        match self {
+            Theme::Default => "default",
+            Theme::Midnight => "midnight",
+            Theme::Ocean => "ocean",
+            Theme::Forest => "forest",
+        }
+    }
+
+    /// Parse a hand-edited config value, ignoring case and surrounding
+    /// space. Unknown values fall back to Default in `App::apply_config`.
+    pub fn from_config(value: &str) -> Option<Self> {
+        let value = value.trim();
+        Theme::ALL
+            .iter()
+            .copied()
+            .find(|theme| theme.config_value().eq_ignore_ascii_case(value))
+    }
+}
+
 pub struct App {
     pub running: bool,
     pub screen: AppScreen,
@@ -88,6 +134,8 @@ pub struct App {
     pub generator: WordGenerator,
 
     // --- Settings (live-adjustable) ---
+    /// Colors shared by every screen, changed immediately in Settings.
+    pub theme: Theme,
     /// What the lessons practice. A change applies from the next lesson
     /// `start_next_lesson` generates. Every type shares the language's
     /// stats file: a lesson records stats for the keys it teaches.
@@ -324,6 +372,7 @@ impl App {
             language,
             scheduler,
             generator,
+            theme: Theme::Default,
             lesson_type: LessonType::Guided,
             error_mode,
             target_cpm,

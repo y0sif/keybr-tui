@@ -34,7 +34,7 @@ use color_eyre::eyre::WrapErr;
 #[cfg(unix)]
 use taria_ratatui::{InputStatus, TariaLayer};
 
-use app::{App, ErrorMode};
+use app::{App, ErrorMode, Theme};
 use config::{Config, ErrorModeSerde};
 use engine::{Language, LessonType};
 use events::setup_event_channel;
@@ -145,6 +145,17 @@ fn warn_unknown_lesson_type(config: &Config) {
     }
 }
 
+/// Warn about a `theme` this build does not know. `App::apply_config`
+/// falls back to Default, just as it does for an unknown lesson type.
+fn warn_unknown_theme(config: &Config) {
+    if Theme::from_config(&config.theme).is_none() {
+        eprintln!(
+            "Warning: unknown theme '{}' in config.toml. Using default.",
+            config.theme
+        );
+    }
+}
+
 /// The language code to write back to config.toml so that
 /// `keybr-tui --language tr` once is enough: `--language`'s code, unless
 /// the config already holds it (or the flag is absent).
@@ -224,6 +235,7 @@ fn main() -> color_eyre::Result<ExitCode> {
     };
 
     warn_unknown_lesson_type(&config);
+    warn_unknown_theme(&config);
 
     // Load saved stats (unless --reset was used)
     let saved_stats = if cli.reset {

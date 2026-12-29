@@ -1043,6 +1043,7 @@ fn golden_config_toml_full() {
         capitals: 0.3,
         punctuation: 0.15,
         censor: true,
+        theme: "ocean".to_string(),
         language: "tr".to_string(),
         lesson_type: "guided".to_string(),
     };
@@ -1323,8 +1324,8 @@ const LESSON_EN_EARLY_PHONETIC: &[&str] = &[
     "auto focus: l",
     "focus: l label=L pinned=false",
     "drills: []",
-    "chars: 104",
-    "text: lean lear line lare lain all len lan lear lie lier alreal line leare larline learlear ill learlin relain",
+    "chars: 105",
+    "text: all rel relear elear relie ill elain elearin lier relain alrealine reline line lar allen relean all larin",
 ];
 const LESSON_EN_EARLY_NATURAL: &[&str] = &[
     "language: en",
@@ -1359,8 +1360,8 @@ const LESSON_EN_LATER_PHONETIC: &[&str] = &[
     "auto focus: h",
     "focus: h label=H pinned=false",
     "drills: [cr,pl,tr,gr,cl,-ing,-ed,-er,-ly,-tion,-ous]",
-    "chars: 102",
-    "text: hird lah hould had her thud thhold that happrope his head hool hadore ahead thhollap the hight helping",
+    "chars: 101",
+    "text: spher enhan inhall sphas ath rhythis ach rhything ush uphecy ash ahear spha unhappy schoice she ghout",
 ];
 const LESSON_EN_MANUAL_FOCUS_LETTER: &[&str] = &[
     "language: en",
@@ -1395,8 +1396,8 @@ const LESSON_DE_EARLY_PHONETIC: &[&str] = &[
     "auto focus: l",
     "focus: l label=L pinned=false",
     "drills: []",
-    "chars: 103",
-    "text: lein lie lette lett eilett linie leine erlie lern lier lien letter etliter ler lin illin lei lein elter",
+    "chars: 105",
+    "text: rell elt etlie elle nellen ele relle nell tel eil lilie etliene erlie lett tell rellt etlitte ellen relin",
 ];
 const LESSON_DE_LATER_NATURAL: &[&str] = &[
     "language: de",
@@ -1413,8 +1414,8 @@ const LESSON_TR_EARLY_PINNED_DOTLESS_I: &[&str] = &[
     "auto focus: r",
     "focus: ı label=I pinned=true",
     "drills: []",
-    "chars: 102",
-    "text: anın arı anırı nın anı anırı inanın nın anı inanır arı arı anırı nın inanır arı anı arı arı anı inanır",
+    "chars: 103",
+    "text: arı anın nın anırı anı inanır nına inanın nına anırı anı nın anırı arı anırı anırı anırı anırı anın arı",
 ];
 const LESSON_TR_LATER_NATURAL: &[&str] = &[
     "language: tr",
@@ -1431,8 +1432,8 @@ const LESSON_RU_EARLY_NATURAL: &[&str] = &[
     "auto focus: е",
     "focus: е label=Е pinned=false",
     "drills: []",
-    "chars: 101",
-    "text: теат отена атент антенна нет атено нее нее нет инение тет тет атент нет нет антенна нее нет атент нее",
+    "chars: 106",
+    "text: отет тение инение инент неинтена анее анение неотит ине инение нет иненно иненно антенна нет инение инение",
 ];
 const LESSON_EN_NUMBERS: &[&str] = &[
     "lesson: Numbers",
@@ -1791,6 +1792,7 @@ const CONFIG_TOML_FULL: &[&str] = &[
     "capitals = 0.3",
     "punctuation = 0.15",
     "censor = true",
+    "theme = \"ocean\"",
     "language = \"tr\"",
     "",
 ];

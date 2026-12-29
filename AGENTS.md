@@ -40,7 +40,7 @@ macOS and Windows. Rules:
 | `src/events.rs`, `src/tui.rs` | the key, resize and tick event channel; terminal setup and teardown |
 | `src/golden_tests.rs` | golden tests (see Rules) |
 | `src/*/test_support.rs` | helpers shared by one directory's tests |
-| `data/` | the embedded keybr.com models (`model-<code>.data`) and word lists (`wordlist-<code>.txt`) |
+| `data/` | the embedded keybr.com models, word lists and blacklists |
 | `demo/`, `assets/` | the VHS tape and scripts that record `assets/demo.gif` (see `demo/README.md`) |
 | `contrib/PKGBUILD` | Arch Linux package template |
 | `docs/` | user docs; only the pages whitelisted in `.gitignore` are tracked |
@@ -74,13 +74,12 @@ macOS and Windows. Rules:
 
 ## Languages and data
 
-Every model and word list is compiled in: `SPECS` in `src/engine/language.rs` embeds each one
+`SPECS` in `src/engine/language.rs` embeds each model, word list and available blacklist
 with `include_bytes!` or `include_str!`, so nothing under `data/` is read at runtime. The source,
 normalisation and license of each file are in `data/README.md`, and only there.
 
-- Adding a language: its two files go in `data/` as [data/README.md](data/README.md#adding-a-language) says
-  (the `include` list in `Cargo.toml` packs `model-*.data` and `wordlist-*.txt`). The code
-  side is a `Language` variant and a `SPECS` row (the `//!` comment of `engine/language.rs`).
+- To add a language, follow [data/README.md](data/README.md#adding-a-language) and add
+  a `Language` variant and a `SPECS` row in `src/engine/language.rs`.
   Then add it to the README's `## Languages` table and update the language count in README and FAQ.
 - `LAYOUTS` is keybr.com's layout table. Its `//!` comment says how to regenerate it.
 

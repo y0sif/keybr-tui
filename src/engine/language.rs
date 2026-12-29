@@ -1,12 +1,9 @@
 //! Practice languages and everything that differs between them.
 //!
-//! The engine itself is language-agnostic: keybr.com's algorithm only needs
-//! an alphabet, a phonetic model trained on that alphabet, a word list, and
-//! the order in which letters unlock. The model file carries the first and
-//! the last of those (its alphabet header and its letter frequencies), and
-//! the word list sits beside it, all copied from the keybr.com source tree
-//! (see `data/README.md`). Adding a language is adding its two data files,
-//! one variant here and one row in `SPECS`.
+//! Each `Language` variant has one row in `SPECS`. The phonetic model
+//! supplies the alphabet and the letter frequencies that determine unlock
+//! order. Each row also embeds a word list and, when available, a blacklist
+//! for generated words. See `data/README.md` for the source files.
 
 use std::sync::OnceLock;
 
