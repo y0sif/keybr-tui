@@ -15,15 +15,12 @@
 use taria_ratatui::taria::id::IdSpace;
 use taria_ratatui::taria::{Action, Node, Role};
 
-use crate::app::{App, AppScreen, ErrorMode};
+use crate::app::{App, AppScreen};
 use crate::components::progress::{table_keys, tier_for};
-use crate::components::settings::{
-    censor_value, chance_value, focus_letter_value, focus_pattern_value,
-};
-use crate::engine::scheduler::forced_extra_letters;
+use crate::components::settings::rows::rows;
 use crate::engine::LessonType;
 use crate::screens::menu::MENU_ITEMS;
-use crate::screens::settings::{unused_row_note, SETTINGS_COUNT};
+use crate::screens::settings::SETTINGS_COUNT;
 
 /// Id space for the main menu's rows: `menu-start-practice`, and so on.
 ///
@@ -250,46 +247,18 @@ fn progress_nodes(app: &App) -> Vec<Node> {
 }
 
 fn settings_nodes(app: &App) -> Vec<Node> {
-    let mode_label = match app.error_mode {
-        ErrorMode::ForgiveMistakes => "Forgive Mistakes",
-        ErrorMode::StopOnError => "Stop On Error",
-    };
-    let rows: [(&str, String); SETTINGS_COUNT] = [
-        ("Target WPM", app.target_wpm().to_string()),
-        ("Error Mode", mode_label.to_string()),
-        ("Fragment Length", app.fragment_length.to_string()),
-        (
-            "Alphabet size",
-            format!(
-                "+{} letters",
-                forced_extra_letters(app.language, app.alphabet_size)
-            ),
-        ),
-        ("Focus letter", focus_letter_value(app)),
-        ("Focus pattern", focus_pattern_value(app)),
-        ("Capitals", chance_value(app.capitals)),
-        ("Punctuation", chance_value(app.punctuation)),
-        ("Censor", censor_value(app)),
-        ("Lesson", app.lesson_type.label().to_string()),
-        ("Theme", app.theme.label().to_string()),
-        ("Language", app.language.display_name().to_string()),
-    ];
-    let children = rows.into_iter().enumerate().map(|(i, (label, value))| {
-        let row = Node::new(setting_id(i), Role::ListItem)
-            .label(label)
-            .value(value)
+    let children = rows(app).into_iter().enumerate().map(|(i, row)| {
+        Node::new(setting_id(i), Role::ListItem)
+            .label(row.label)
+            .value(row.value)
+            .description(row.description)
             .focused(i == app.settings_selection)
+            // Dimmed rows stay editable.
             .actions([
                 Action::Select,
                 Action::Custom("increase".into()),
                 Action::Custom("decrease".into()),
-            ]);
-        // Keep actions available on dimmed rows.
-        if let Some(note) = unused_row_note(i, app.lesson_type, app.language) {
-            row.description(note)
-        } else {
-            row
-        }
+            ])
     });
     vec![Node::new("settings", Role::List)
         .label("Settings")
@@ -299,6 +268,7 @@ fn settings_nodes(app: &App) -> Vec<Node> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app::ErrorMode;
     use crate::engine::filter::FocusRule;
     use crate::engine::scheduler::UNLOCK_ORDER;
     use crate::screens::settings::LANGUAGE_ROW;
@@ -489,9 +459,8 @@ mod tests {
         }
     }
 
-    /// Every row publishes its value. In Numbers, a row that does not
-    /// shape its text says so in its description, and keeps its actions:
-    /// it is dimmed on screen, not disabled.
+    /// Every row publishes its value and help. Rows unused by Numbers
+    /// explain why they are dimmed and keep their actions.
     #[test]
     fn settings_rows_reflect_current_values() {
         let mut app = App::new();
@@ -522,10 +491,18 @@ mod tests {
             for (id, value, numbers_uses) in expect {
                 let node = find(&nodes, id).expect(id);
                 assert_eq!(node.value.as_deref(), Some(value), "{lesson_type:?} {id}");
-                let unused = lesson_type == LessonType::Numbers && !numbers_uses;
+                let help = node.description.as_deref().unwrap_or_default();
+                assert!(!help.is_empty(), "{lesson_type:?} {id}");
+                if id == "setting-target-wpm" {
+                    let keys = match lesson_type {
+                        LessonType::Guided => "letters",
+                        LessonType::Numbers => "digit",
+                    };
+                    assert!(help.contains(keys), "{lesson_type:?} {id}: {help}");
+                }
                 assert_eq!(
-                    node.description.as_deref(),
-                    unused.then_some("Not used by Numbers lessons"),
+                    help == "Not used by Numbers lessons",
+                    lesson_type == LessonType::Numbers && !numbers_uses,
                     "{lesson_type:?} {id}"
                 );
                 assert!(node.actions.contains(&Action::Select));
@@ -638,10 +615,11 @@ mod tests {
             assert_eq!(censor.value.as_deref(), Some("On"), "{language:?}");
             assert_eq!(
                 censor.description.as_deref(),
-                language
-                    .blacklist()
-                    .is_empty()
-                    .then_some("No list for this language"),
+                Some(if language.blacklist().is_empty() {
+                    "No list for this language"
+                } else {
+                    "Skip offensive generated words. Keep dictionary words."
+                }),
                 "{language:?}"
             );
         }
